@@ -1,0 +1,4 @@
+# Herda as regras do pacote (pyproject.toml da raiz). Os notebooks são artefatos executados
+# (imports depois do sys.path, várias instruções por linha) e ficam fora do lint.
+extend = "../pyproject.toml"
+extend-exclude = ["notebooks", "data"]

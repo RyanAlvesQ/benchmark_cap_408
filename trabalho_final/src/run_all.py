@@ -1,0 +1,72 @@
+"""Executa os notebooks em ordem, sem precisar do ``make`` (útil no Windows).
+
+Uso (com a venv ativada, dentro de ``trabalho_final/``)::
+
+    python -m src.run_all            # tudo: EDA, baselines, XGBoost, MLP, LSTM e comparação
+    python -m src.run_all baselines xgb
+    python -m src.run_all --list
+
+As variáveis ``PM_N_TRIALS`` e ``PM_RESULTS_DIR`` (ver ``src/config.py``) permitem um teste
+rápido que não toca nos resultados reais.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+
+from src.config import PROJECT_ROOT
+
+STEPS: dict[str, list[str]] = {
+    "eda": ["01_eda_sisam", "02_eda_ground_truth", "03_alinhamento"],
+    "baselines": ["04_baselines"],
+    "xgb": ["05_xgboost"],
+    "mlp": ["06_mlp"],
+    "lstm": ["07_lstm"],
+    "compare": ["08_comparacao"],
+}
+
+
+def run_notebook(name: str) -> None:
+    """Executa ``notebooks/<name>.ipynb`` no lugar (``nbconvert --execute --inplace``)."""
+    path = PROJECT_ROOT / "notebooks" / f"{name}.ipynb"
+    cmd = [
+        sys.executable,
+        "-m",
+        "jupyter",
+        "nbconvert",
+        "--to",
+        "notebook",
+        "--execute",
+        "--inplace",
+        "--ExecutePreprocessor.timeout=-1",
+        str(path),
+    ]
+    start = time.time()
+    subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, capture_output=True, text=True)
+    print(f"  {name:<22} ok ({time.time() - start:.0f} s)", flush=True)
+
+
+def main(argv: list[str]) -> int:
+    if "--list" in argv:
+        print("etapas:", ", ".join(STEPS), "| 'all' = todas, na ordem")
+        return 0
+    wanted = [a for a in argv if a != "all"] or list(STEPS)
+    unknown = [a for a in wanted if a not in STEPS]
+    if unknown:
+        print(f"etapa desconhecida: {unknown}; use --list", file=sys.stderr)
+        return 2
+    for step in wanted:
+        print(f"[{step}]", flush=True)
+        for nb in STEPS[step]:
+            try:
+                run_notebook(nb)
+            except subprocess.CalledProcessError as exc:
+                print(exc.stderr[-2000:], file=sys.stderr)
+                return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

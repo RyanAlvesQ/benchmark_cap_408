@@ -1,0 +1,25 @@
+# Python 3.12. Versões fixadas (ambiente CPU; para GPU, instale o torch do índice CUDA
+# correspondente antes deste arquivo: https://pytorch.org/get-started/locally/).
+
+# Leitura dos dados (SISAM/CETESB) e download verificado: pacote do benchmark da turma,
+# que fica na pasta acima desta.
+-e ..
+
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+scikit-learn==1.9.1
+xgboost==3.4.1
+torch==2.15.0
+optuna==5.1.0
+optuna-dashboard==0.21.0
+matplotlib==3.11.2
+seaborn==0.13.2
+PyYAML==6.0.3
+pooch==1.9.0
+
+# Execução dos notebooks (headless)
+ipykernel==7.4.0
+nbconvert==7.17.2
+nbformat==5.11.1
+papermill==2.7.0

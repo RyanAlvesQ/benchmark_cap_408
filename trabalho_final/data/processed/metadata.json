@@ -1,0 +1,47 @@
+{
+  "arquivo": "pm25_congonhas_diario.csv",
+  "gerado_em": "2026-11-22",
+  "linhas": 5479,
+  "periodo": [
+    "2010-01-01",
+    "2024-12-31"
+  ],
+  "sha256": "7ac01ce0990b78403697b72c095920555b29c44cc231fc53eccf6cfbbae98c8c",
+  "fontes": {
+    "alvo": {
+      "nome": "CETESB QUALAR, estação 73 Congonhas, MP2,5 horário",
+      "repositorio": "elisarachel/benchmark_pm2_5@056189ca445feaa6ebeb516d8a6a425676001d11"
+    },
+    "entrada": {
+      "nome": "SISAM/INPE, reanálise CAMS diária por município (normal, não calibrada)",
+      "repositorio": "RyanAlvesQ/benchmark_cap_408@342d88a0d3f34b2a0e8da55403cefc8e1ce70388",
+      "municipio": 3550308,
+      "grade_original": "0,75° x 0,75°, passo de 3 h (informado pelo autor)"
+    }
+  },
+  "unidades": {
+    "rea_*": "µg/m³ (rea_co em ppm)",
+    "obs_pm2_5": "µg/m³"
+  },
+  "fuso": "dia local (UTC-3), conforme o autor; deslocamento temporal no notebook 03",
+  "media_diaria_alvo": ">= 18 h válidas de 24 (dia CETESB 01:00–00:00)",
+  "blocos": {
+    "sisam_start": 2010,
+    "train": [
+      2011,
+      2020
+    ],
+    "val": [
+      2021,
+      2023
+    ],
+    "test": [
+      2024
+    ],
+    "gap_days": 7,
+    "refit_on_train_val": true
+  },
+  "software": {
+    "pm25bench": "0.1.0"
+  }
+}

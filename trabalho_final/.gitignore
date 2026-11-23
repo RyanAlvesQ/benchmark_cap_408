@@ -1,0 +1,11 @@
+# O .gitignore da raiz ignora "results/" em qualquer nível; aqui os resultados ENTRAM no git
+# (benchmark.csv, best_params, figuras, estudos Optuna), exceto os pesos dos modelos.
+!results/
+results/models/*
+!results/models/.gitkeep
+
+# Dados brutos nunca vão para o git (reprodutíveis via `make setup`)
+data/raw/*
+!data/raw/.gitkeep
+
+.ipynb_checkpoints/

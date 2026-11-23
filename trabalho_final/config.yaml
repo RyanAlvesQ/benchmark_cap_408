@@ -1,0 +1,82 @@
+# Configuração única do trabalho final. Todos os caminhos são relativos a esta pasta.
+# Os notebooks e o src/ leem este arquivo; nenhum valor é repetido no código.
+
+project:
+  seed: 42                      # random, numpy, torch e Optuna
+
+paths:
+  raw: data/raw                 # data/raw/sisam e data/raw/cetesb/<estação> (fora do git)
+  processed: data/processed
+  results: results
+
+data:
+  target: pm2_5                 # MP2,5 (diretriz diária da OMS: 15 µg/m³)
+  station: 73                   # CETESB Congonhas (ground truth)
+  station_name: Congonhas
+  cd_mun: 3550308               # São Paulo-SP (código IBGE) — nível municipal no SISAM
+  min_coverage: 0.75            # fração mínima de horas válidas no dia (0,75 -> 18 de 24 h)
+  first_year: 2011              # primeiro ano com dado CETESB na estação
+  sisam_features:               # nomes usados pelo pm25bench (rea_<poluente>)
+    - rea_pm2_5                 # por ora só o MP2,5 da reanálise (decisão de 2026-11-19);
+                                # rea_pm10, rea_o3, rea_no2, rea_co, rea_so2 ficam de fora
+  sisam_lags_days: [0, 1]       # reanálise de hoje (t) e de ontem (t-1); nunca dias futuros
+  lstm_lookback: 2              # mesma informação dos outros modelos (t-1, t); janelas longas
+                                # seriam um experimento separado e identificado
+  calendar_features:            # derivadas só da data (sem defasagem do alvo)
+    doy: sincos                 # sin/cos do dia do ano
+    dow: onehot                 # dia da semana — a revisar na etapa 3
+
+split:                          # blocos contínuos de tempo, nunca aleatórios
+  sisam_start: 2010             # o SISAM começa em 2010, mas a CETESB só tem alvo a partir de 2011:
+                                # 2010 entra apenas como histórico de entradas (janela da LSTM)
+  train: [2011, 2020]           # ajuste dos parâmetros
+  val: [2021, 2023]             # busca de hiperparâmetros (Optuna) e early stopping
+  test: [2024]                  # holdout: usado uma única vez, no final
+  gap_days: 7                   # dias descartados entre blocos (provisório, a validar)
+  refit_on_train_val: true      # modelo final reajustado em treino+val (2011–2023); a validar
+
+evaluation:
+  who_daily_threshold: 15       # µg/m³, diretriz diária da OMS (2021) para MP2,5
+  thresholds: [15, 25]          # OMS (2021) e CONAMA 491/2018 (padrão final): POD, FAR, CSI
+  n_seeds: 5                    # repetições do modelo final (XGBoost, MLP e LSTM)
+  block_days: 7                 # bloco do bootstrap (dias vizinhos são autocorrelacionados)
+  n_boot: 1000
+  dm_max_lag: 7                 # defasagens da variância de longo prazo do Diebold–Mariano
+
+baselines:
+  climatology_window_days: 15   # média do treino numa janela circular de ±15 dias do dia do ano
+  random_forest:                # baseline extra pedido nos slides (sem busca de hiperparâmetros)
+    n_estimators: 500
+    min_samples_leaf: 5
+
+search_space:                   # limites superiores das redes, ajustados ao volume de dados:
+  mlp:                          # ≈ 3,4 mil dias de treino, 11 entradas, janela de 2 passos.
+    max_layers: 4               # Medido em CPU: MLP 6x1024 = 6,7 s/época e BiLSTM 512x4 = 42 s/época
+    max_units: 256              # (um trial levaria horas) e a capacidade seria excessiva (sobreajuste)
+    init_std: [1.0e-4, 5.0e-2]  # desvio-padrão dos pesos iniciais (próximos de 0), escala log
+  lstm:
+    max_hidden: 128
+    max_layers: 2
+    max_head_layers: 2
+    max_head_units: 128
+    init_std: [1.0e-4, 5.0e-2]
+
+training:
+  max_epochs: 200               # redes: limite de épocas por trial
+  patience: 20                  # early stopping pela validação
+  curve_epochs: 100             # curvas de aprendizado das redes: épocas treinadas (sem early stopping)
+  curve_rounds: 300             # curvas de aprendizado do XGBoost: árvores
+  xgb_early_stopping: 50        # rodadas sem melhora na validação
+  n_jobs_xgb: 4                 # threads do XGBoost
+  torch_threads: 1              # threads do PyTorch por processo (as redes são pequenas)
+
+optuna:
+  storage_dir: results/optuna   # um SQLite por modelo: <modelo>.db
+  n_trials:
+    xgboost: 100
+    mlp: 100
+    lstm: 60
+  timeout_s:                    # null = sem limite por estudo
+    xgboost: null
+    mlp: null
+    lstm: null

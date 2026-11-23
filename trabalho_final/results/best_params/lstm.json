@@ -1,0 +1,29 @@
+{
+  "params": {
+    "hidden": 37,
+    "n_layers": 2,
+    "bidirectional": false,
+    "dropout": 0.11221024579953434,
+    "head_units": [
+      21,
+      60
+    ],
+    "activation": "SiLU",
+    "init_std": 0.001668936292767774,
+    "optimizer": "RMSprop",
+    "lr": 0.006756974847747031,
+    "weight_decay": 1.8005216147594112e-07,
+    "batch_size": 128,
+    "scheduler": "plateau"
+  },
+  "epochs": 19,
+  "val_rmse": 4.871345872879135,
+  "val_rmse_seeds": [
+    4.871345872879135,
+    5.156124095175844,
+    5.0796015028896555,
+    5.284377504525559,
+    4.931502672874861
+  ],
+  "n_trials": 60
+}
