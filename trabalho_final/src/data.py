@@ -112,11 +112,13 @@ def write_processed(cfg: dict[str, Any]) -> tuple[Path, Path]:
 
 
 def daily_target(cfg: dict[str, Any], hourly: pd.Series) -> pd.Series:
-    """Média diária (µg/m³) no calendário completo do 1º ano do treino ao fim do teste.
+    """Média diária (µg/m³) no calendário completo de ``first_year`` (2011) ao fim do teste.
 
     ``NaN`` nos dias com menos de ``min_hours`` horas válidas: esses dias não têm alvo e não
-    entram em treino, validação nem teste (sem imputação).
+    entram em treino, validação nem teste (sem imputação). O treino pode começar antes (2010, só
+    como entrada); o alvo começa no primeiro ano com dado da estação.
     """
     bounds = split_bounds(cfg)
-    calendar = pd.date_range(bounds["train"][0], bounds["test"][1], freq="D")
+    start = max(bounds["train"][0], pd.Timestamp(f"{cfg['data']['first_year']}-01-01"))
+    calendar = pd.date_range(start, bounds["test"][1], freq="D")
     return daily_mean(hourly, min_hours=min_hours(cfg)).reindex(calendar).rename("obs")

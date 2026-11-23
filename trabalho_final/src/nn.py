@@ -14,6 +14,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
+from tqdm.auto import tqdm
 
 from src.utils import set_seed
 
@@ -162,6 +163,7 @@ def fit(
     fixed_epochs: int | None = None,
     on_epoch: Callable[[int, float], None] | None = None,
     track: dict[str, tuple[np.ndarray, np.ndarray]] | None = None,
+    progress: str | None = None,
 ) -> FitResult:
     """Treina uma rede. Entradas e alvo já padronizados (``y_std`` converte o RMSE para µg/m³).
 
@@ -173,6 +175,9 @@ def fit(
     medido a cada época, em modo de avaliação (sem dropout), para as curvas de aprendizado. É só
     diagnóstico: não participa do early stopping nem de nenhuma escolha, e não altera o treino (sem
     sorteios nem atualização das estatísticas do BatchNorm), logo os resultados não mudam.
+
+    ``progress`` (opcional) mostra uma barra de progresso por época com esse rótulo e o RMSE de
+    treino (e de validação, se houver) em µg/m³. Não altera o treino.
     """
     set_seed(seed)
     x_tr = torch.tensor(train[0], dtype=torch.float32, device=device)
@@ -203,6 +208,7 @@ def fit(
     gen = torch.Generator(device="cpu").manual_seed(seed)
     n, bs = len(x_tr), p["batch_size"]
     best, best_epoch, stale, history = float("inf"), 0, 0, []
+    bar = tqdm(total=n_epochs, desc=progress, unit="época", leave=False) if progress else None
     for epoch in range(1, n_epochs + 1):
         model.train()
         perm = torch.randperm(n, generator=gen).to(device)
@@ -218,6 +224,9 @@ def fit(
             total, count = total + loss.item() * len(idx), count + len(idx)
         if sched is not None:
             sched.step(total / count) if p["scheduler"] == "plateau" else sched.step()
+        if bar is not None:
+            bar.update(1)
+            bar.set_postfix(rmse_treino=f"{total / count * y_std:.2f}")
         if tracked:
             model.eval()
             with torch.no_grad():
@@ -229,6 +238,8 @@ def fit(
         with torch.no_grad():
             v = float(rmse_loss(model(x_va), y_va).item()) * y_std
         history.append(v)
+        if bar is not None:
+            bar.set_postfix(rmse_treino=f"{total / count * y_std:.2f}", rmse_val=f"{v:.2f}")
         if v < best - 1e-6:
             best, best_epoch, stale = v, epoch, 0
         else:
@@ -237,6 +248,8 @@ def fit(
             on_epoch(epoch, v)
         if stale >= patience:
             break
+    if bar is not None:
+        bar.close()
     if val is None:
         return FitResult(model, n_epochs, float("nan"), curves=curves)
     return FitResult(model, best_epoch, best, history, curves)
@@ -278,11 +291,13 @@ def refit_predict(
     y_std: float,
     epochs: int,
     max_epochs: int,
+    progress: str | None = None,
 ) -> np.ndarray:
     """Reajusta (sem validação, ``epochs`` épocas) uma rede por seed e prevê ``x_eval`` em µg/m³."""
     cols = []
     for sd in seeds:
-        r = fit(kind, p, train, device, sd, y_std, max_epochs, fixed_epochs=epochs)
+        label = f"{progress} (seed {sd})" if progress else None
+        r = fit(kind, p, train, device, sd, y_std, max_epochs, fixed_epochs=epochs, progress=label)
         cols.append(predict(r.model, x_eval, device, y_mean, y_std))
     return np.column_stack(cols)
 
@@ -297,6 +312,7 @@ def learning_curves(
     y_std: float,
     epochs: int,
     max_epochs: int,
+    progress: str | None = None,
 ) -> dict[str, np.ndarray]:
     """Curvas de aprendizado: RMSE (µg/m³) por época em cada conjunto de ``track``.
 
@@ -307,7 +323,18 @@ def learning_curves(
     parada escolhido. Diagnóstico apenas (ver ``fit``).
     """
     runs = [
-        fit(kind, p, train, device, sd, y_std, max_epochs, fixed_epochs=epochs, track=track)
+        fit(
+            kind,
+            p,
+            train,
+            device,
+            sd,
+            y_std,
+            max_epochs,
+            fixed_epochs=epochs,
+            track=track,
+            progress=f"{progress} (seed {sd})" if progress else None,
+        )
         for sd in seeds
     ]
     return {name: np.array([r.curves[name] for r in runs]) for name in track}

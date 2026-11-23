@@ -95,6 +95,14 @@ def test_tracking_curves_do_not_change_training(toy):
     assert curves["treino"].shape == (2, 5)
 
 
+def test_progress_bar_does_not_change_training(toy):
+    x, y = toy
+    a = fit("mlp", MLP_PARAMS, (x, y), torch.device("cpu"), 0, 1.0, 5, fixed_epochs=5)
+    b = fit("mlp", MLP_PARAMS, (x, y), torch.device("cpu"), 0, 1.0, 5, fixed_epochs=5, progress="t")
+    for pa, pb in zip(a.model.parameters(), b.model.parameters(), strict=True):
+        assert torch.equal(pa, pb)  # mesma seed, mesmos pesos: a barra só mostra
+
+
 def test_lstm_runs_on_sequences(toy):
     x, y = toy
     seq = np.stack([x, x], axis=1)  # [n, 2, 4]
@@ -118,3 +126,38 @@ def test_record_test_run_writes_full_year_and_scores_only_valid_days(tmp_path):
         cfg, "modelo_teste", obs, preds, [1, 2], {"a": 1}, "2011-2023", 0.5
     )  # reexecutar não duplica
     assert (pd.read_csv(tmp_path / "benchmark.csv")["model"] == "modelo_teste").sum() == 2
+    pers = obs.shift(1).to_numpy()  # persistência: sem previsão onde obs(t) falta
+    rows = record_test_run(cfg, "persistencia_teste", obs, pers, [0], {}, "-", 0.0)
+    assert rows["n"].iloc[0] == 361  # 366 − 2 sem obs(D) − 3 sem previsão (1º dia, 6 e 101)
+
+
+def test_mlp_search_space_is_simple():
+    """Só Adam, sem normalização interna nem scheduler, 4 ativações, 1–6 camadas, escala linear."""
+    import optuna
+
+    from src.tuning import suggest_mlp
+
+    space = load_config()["search_space"]["mlp"]
+    study = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=0))
+    for _ in range(30):
+        p = suggest_mlp(study.ask(), space)
+        assert p["optimizer"] == "Adam" and p["norm"] == "none" and p["scheduler"] == "none"
+        assert p["activation"] in {"ReLU", "LeakyReLU", "ELU", "Tanh"}
+        assert 1 <= len(p["units"]) <= space["max_layers"]
+        assert set(p["units"]) <= {16, 32, 64, 128, 256}  # neurônios só da lista
+    trial = study.ask()
+    suggest_mlp(trial, space)
+    assert not any(getattr(d, "log", False) for d in trial.distributions.values())  # sem escala log
+
+
+def test_make_study_refuses_a_different_search_space(tmp_path):
+    from src.tuning import make_study
+
+    cfg = load_config()
+    cfg["paths"]["results"] = str(tmp_path)  # caminho absoluto: não toca nos resultados reais
+    study = make_study(cfg, "mlp")
+    study.optimize(lambda t: t.suggest_float("x", 0, 1), n_trials=1)
+    assert make_study(cfg, "mlp").user_attrs["search_space_sha"]  # mesmo espaço: retoma
+    cfg["search_space"]["mlp"]["max_layers"] = 2  # espaço diferente com o mesmo tag
+    with pytest.raises(ValueError, match="outro espaço"):
+        make_study(cfg, "mlp")

@@ -1,12 +1,12 @@
 {
   "arquivo": "pm25_congonhas_diario.csv",
-  "gerado_em": "2026-11-22",
+  "gerado_em": "2026-11-23",
   "linhas": 5479,
   "periodo": [
     "2010-01-01",
     "2024-12-31"
   ],
-  "sha256": "7ac01ce0990b78403697b72c095920555b29c44cc231fc53eccf6cfbbae98c8c",
+  "sha256": "eb0b88562ccfa47949f8f8f5d3607d8366e58d24427e8de2ea3d05ae872b57e9",
   "fontes": {
     "alvo": {
       "nome": "CETESB QUALAR, estação 73 Congonhas, MP2,5 horário",
@@ -26,13 +26,12 @@
   "fuso": "dia local (UTC-3), conforme o autor; deslocamento temporal no notebook 03",
   "media_diaria_alvo": ">= 18 h válidas de 24 (dia CETESB 01:00–00:00)",
   "blocos": {
-    "sisam_start": 2010,
     "train": [
       2011,
-      2020
+      2019
     ],
     "val": [
-      2021,
+      2020,
       2023
     ],
     "test": [

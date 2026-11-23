@@ -15,25 +15,27 @@ data:
   station_name: Congonhas
   cd_mun: 3550308               # São Paulo-SP (código IBGE) — nível municipal no SISAM
   min_coverage: 0.75            # fração mínima de horas válidas no dia (0,75 -> 18 de 24 h)
-  first_year: 2011              # primeiro ano com dado CETESB na estação
+  first_year: 2011              # primeiro ano com dado CETESB na estação (início do alvo diário)
   sisam_features:               # nomes usados pelo pm25bench (rea_<poluente>)
     - rea_pm2_5                 # por ora só o MP2,5 da reanálise (decisão de 2026-11-19);
                                 # rea_pm10, rea_o3, rea_no2, rea_co, rea_so2 ficam de fora
-  sisam_lags_days: [0, 1]       # reanálise de hoje (t) e de ontem (t-1); nunca dias futuros
-  lstm_lookback: 2              # mesma informação dos outros modelos (t-1, t); janelas longas
-                                # seriam um experimento separado e identificado
-  calendar_features:            # derivadas só da data (sem defasagem do alvo)
-    doy: sincos                 # sin/cos do dia do ano
-    dow: onehot                 # dia da semana — a revisar na etapa 3
+  forecast_horizon_days: 1      # previsão de amanhã: emitida no fim do dia t para o dia D = t+1
+  sisam_lags_days: [0, 1]       # relativas ao dia da emissão t: reanálise de hoje (t) e de ontem
+                                # (t-1); nunca dias futuros (nem a reanálise do dia previsto).
+                                # ENTRADAS DOS MODELOS = SÓ ESTAS DUAS (decisão de 2026-11-23:
+                                # sem calendário e sem o observado da estação)
+  lstm_lookback: 2              # mesma informação dos outros modelos (t-1, t)
 
-split:                          # blocos contínuos de tempo, nunca aleatórios
-  sisam_start: 2010             # o SISAM começa em 2010, mas a CETESB só tem alvo a partir de 2011:
-                                # 2010 entra apenas como histórico de entradas (janela da LSTM)
-  train: [2011, 2020]           # ajuste dos parâmetros
-  val: [2021, 2023]             # busca de hiperparâmetros (Optuna) e early stopping
-  test: [2024]                  # holdout: usado uma única vez, no final
-  gap_days: 7                   # dias descartados entre blocos (provisório, a validar)
-  refit_on_train_val: true      # modelo final reajustado em treino+val (2011–2023); a validar
+split:                          # blocos contínuos de tempo (pelo dia previsto), nunca aleatórios
+  train: [2011, 2019]           # ajuste dos parâmetros (mestrando, 2026-11-23). A estação só tem
+                                # dado a partir de 2011, então a reanálise também só é usada a partir
+                                # de 2011 (o SISAM de 2010 não entra): o 1º dia previsto é 2011-01-03
+  val: [2020, 2023]             # busca de hiperparâmetros (Optuna), nº de épocas/árvores
+  test: [2024]                  # holdout: todo o ano de 2024, usado uma única vez, no final
+  gap_days: 7                   # dias de alvo descartados no fim de cada bloco de ajuste
+  cv_splits: 4                  # TimeSeriesSplit (janela expansiva) sobre 2011–2023: as 4 dobras de
+                                # validação cobrem 2020–2023 (≈ 1 ano cada); gap = gap_days
+  refit_on_train_val: true      # modelo final reajustado em treino+val (2010–2023)
 
 evaluation:
   who_daily_threshold: 15       # µg/m³, diretriz diária da OMS (2021) para MP2,5
@@ -50,10 +52,16 @@ baselines:
     min_samples_leaf: 5
 
 search_space:                   # limites superiores das redes, ajustados ao volume de dados:
-  mlp:                          # ≈ 3,4 mil dias de treino, 11 entradas, janela de 2 passos.
-    max_layers: 4               # Medido em CPU: MLP 6x1024 = 6,7 s/época e BiLSTM 512x4 = 42 s/época
-    max_units: 256              # (um trial levaria horas) e a capacidade seria excessiva (sobreajuste)
-    init_std: [1.0e-4, 5.0e-2]  # desvio-padrão dos pesos iniciais (próximos de 0), escala log
+  mlp:                          # MLP simples (mestrando, 2026-11-23): só Adam, sem BatchNorm/LayerNorm,
+                                # sem scheduler; todos os intervalos em escala LINEAR (sem log)
+    max_layers: 4               # camadas ocultas: 1 a 4 (6 camadas: RMSE pior no estudo v4)
+    units: [16, 32, 64, 128, 256]  # neurônios: cada camada escolhe um destes valores (mestrando)
+    activations: [ReLU, LeakyReLU, ELU, Tanh]
+    dropout: [0.0, 0.5]
+    init_std: [1.0e-3, 5.0e-2]  # desvio-padrão dos pesos iniciais (próximos de 0)
+    lr: [1.0e-4, 1.0e-2]        # taxa de aprendizado do Adam
+    weight_decay: [0.0, 1.0e-3] # penalização L2 dos pesos no Adam
+    batch_size: [32, 64]        # lote 16 era o gargalo (≈ 10× mais lento que 64; estudo v4)
   lstm:
     max_hidden: 128
     max_layers: 2
@@ -62,19 +70,24 @@ search_space:                   # limites superiores das redes, ajustados ao vol
     init_std: [1.0e-4, 5.0e-2]
 
 training:
-  max_epochs: 200               # redes: limite de épocas por trial
-  patience: 20                  # early stopping pela validação
-  curve_epochs: 100             # curvas de aprendizado das redes: épocas treinadas (sem early stopping)
-  curve_rounds: 300             # curvas de aprendizado do XGBoost: árvores
+  max_epochs: 100               # redes: limite de épocas por trial (melhor época no estudo v4:
+                                # mediana 16, p90 47, máx. 61)
+  patience: 15                  # early stopping pela validação
+  curve_epochs: 150             # curvas de treino/validação das redes (5 seeds, sem early stopping);
+                                # nº de épocas do modelo final = mínimo da curva média de validação
+  curve_rounds: 300             # idem para o XGBoost (árvores; no mínimo 3× as do melhor trial)
   xgb_early_stopping: 50        # rodadas sem melhora na validação
   n_jobs_xgb: 4                 # threads do XGBoost
-  torch_threads: 1              # threads do PyTorch por processo (as redes são pequenas)
+  torch_threads: 4              # threads do PyTorch por processo (XGBoost, MLP e LSTM rodam em
+                                # paralelo: 3 × 4 = 12 núcleos nesta máquina)
 
 optuna:
-  storage_dir: results/optuna   # um SQLite por modelo: <modelo>.db
+  storage_dir: results/optuna   # um SQLite por modelo: <modelo>_<study_tag>.db
+  study_tag: t1_tss_v6          # t+1 com rea(t), rea(t-1), TimeSeriesSplit de 4 dobras, MLP simples, lote ≤ 64; tag novo =
+                                # estudo novo (evita retomar trials de outra formulação)
   n_trials:
     xgboost: 100
-    mlp: 100
+    mlp: 40                     # busca mais curta (mestrando: reduzir o tempo de treino)
     lstm: 60
   timeout_s:                    # null = sem limite por estudo
     xgboost: null

@@ -1,7 +1,8 @@
-"""Métricas de avaliação, bootstrap em blocos e teste de Diebold–Mariano.
+"""Métricas de avaliação, skill score e bootstrap em blocos.
 
 As métricas básicas vêm do ``pm25bench`` (mesma definição de MAE, RMSE, viés, Pearson, POD, FAR e
-CSI do benchmark da turma); aqui entram R², viés normalizado (NMB) e a parte inferencial.
+CSI do benchmark da turma); aqui entram R², viés normalizado (NMB), skill score e o IC do RMSE
+por bootstrap em blocos.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ import numpy as np
 import pandas as pd
 from pm25bench.metrics.categorical import csi, far, pod
 from pm25bench.metrics.continuous import bias, mae, pearson_r, rmse
-from scipy import stats
 
 
 def r2(obs: np.ndarray, pred: np.ndarray) -> float:
@@ -25,6 +25,15 @@ def nmb_pct(obs: np.ndarray, pred: np.ndarray) -> float:
     """Viés normalizado, 100·Σ(F−O)/ΣO (%)."""
     o, p = np.asarray(obs, float), np.asarray(pred, float)
     return float(100 * np.sum(p - o) / np.sum(o))
+
+
+def skill_score(obs: np.ndarray, pred: np.ndarray, ref: np.ndarray) -> float:
+    """Skill score em MSE (Murphy, 1988): 1 − MSE(pred)/MSE(ref).
+
+    1 = perfeito; 0 = igual à referência; negativo = pior que a referência.
+    """
+    o, p, r = (np.asarray(v, float) for v in (obs, pred, ref))
+    return float(1 - np.mean((p - o) ** 2) / np.mean((r - o) ** 2))
 
 
 def evaluate(obs: np.ndarray, pred: np.ndarray, thresholds: list[float]) -> dict[str, float]:
@@ -74,47 +83,6 @@ def block_bootstrap_rmse(
         out[i] = np.sqrt(np.mean((p[idx] - o[idx, None]) ** 2, axis=0)).mean()
     lo, hi = np.quantile(out, [(1 - level) / 2, 1 - (1 - level) / 2])
     return float(lo), float(hi)
-
-
-def diebold_mariano(
-    loss_a: np.ndarray, loss_b: np.ndarray, max_lag: int = 7
-) -> tuple[float, float]:
-    """Teste de Diebold–Mariano bilateral sobre a diferença das perdas (A − B).
-
-    Estatística positiva: o modelo A tem perda maior (B é melhor). A variância de longo prazo usa o
-    núcleo de Bartlett (Newey–West) até ``max_lag`` (as perdas diárias são autocorrelacionadas), com
-    a correção de pequenas amostras de Harvey–Leybourne–Newbold (horizonte 1) e distribuição t de
-    n−1 graus de liberdade. Os dias são tomados na ordem em que aparecem (os dias sem alvo, ~8%, são
-    simplesmente omitidos: aproximação).
-
-    Returns
-    -------
-    tuple of float
-        Estatística DM e p-valor.
-    """
-    d = np.asarray(loss_a, float) - np.asarray(loss_b, float)
-    n = d.size
-    dbar = d.mean()
-    dc = d - dbar
-    lrv = np.sum(dc * dc) / n
-    for k in range(1, max_lag + 1):
-        lrv += 2 * (1 - k / (max_lag + 1)) * np.sum(dc[k:] * dc[:-k]) / n
-    if lrv <= 0:
-        return float("nan"), float("nan")
-    dm = dbar / np.sqrt(lrv / n) * np.sqrt((n - 1) / n)
-    return float(dm), float(2 * stats.t.sf(abs(dm), df=n - 1))
-
-
-def dm_matrix(losses: dict[str, np.ndarray], max_lag: int = 7) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Matrizes de estatística DM e de p-valor (linha A contra coluna B) entre modelos."""
-    names = list(losses)
-    stat = pd.DataFrame(np.nan, index=names, columns=names)
-    pval = stat.copy()
-    for a in names:
-        for b in names:
-            if a != b:
-                stat.loc[a, b], pval.loc[a, b] = diebold_mariano(losses[a], losses[b], max_lag)
-    return stat, pval
 
 
 def thresholds(cfg: dict[str, Any]) -> list[float]:

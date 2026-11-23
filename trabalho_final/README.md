@@ -1,17 +1,20 @@
-# Estimativa diária de MP2,5 em Congonhas a partir da reanálise do SISAM
+# Previsão diária de MP2,5 em Congonhas a partir da reanálise do SISAM
 
-Trabalho final de CAP-408 (INPE). Estima o MP2,5 diário medido na estação CETESB Congonhas
-(São Paulo-SP) a partir de dados tabulares da reanálise do SISAM para o município, comparando
-XGBoost, MLP e LSTM (PyTorch) com baselines (reanálise bruta, climatologia, regressão linear e
-Random Forest). Teste: ano de 2024. O protocolo completo, as decisões e os resultados estão no
+Trabalho final de CAP-408 (INPE). Prevê o MP2,5 diário de **amanhã** na estação CETESB Congonhas
+(São Paulo-SP) usando como entrada **só** o MP2,5 da reanálise do SISAM do município de **hoje e de
+ontem**, comparando XGBoost, MLP e LSTM (PyTorch) com baselines (persistência, climatologia, reanálise
+bruta, regressão linear e Random Forest). Blocos: treino 2010–2019 (alvo a partir de 2011), validação
+2020–2023, teste: todo o ano de 2024. O protocolo completo, as decisões e os resultados estão no
 [CLAUDE.md](CLAUDE.md).
 
 ## Uso
 
 ```bash
-# na raiz do repositório (uma pasta acima): python -m venv .venv e ativar
 cd trabalho_final
+py -3.13 -m venv .venv                      # venv local (Python ≥ 3.12; fora do git)
+.venv\Scripts\activate                      # Windows (Linux/macOS: source .venv/bin/activate)
 python -m pip install -r requirements.txt   # versões fixadas (instala também o pm25bench, da pasta acima)
+python -m ipykernel install --user --name pm25-congonhas --display-name "Python (.venv pm25 Congonhas)"
 python -m src.fetch                         # baixa os dados (SHA-256 verificado) para data/raw
 python -m src.run_all                       # executa os 8 notebooks, em ordem
 python -m pytest                            # testes
@@ -24,25 +27,27 @@ ativada: o kernel do Jupyter resolve o `python` pelo PATH.
 
 Parâmetros (seed, blocos de treino/validação/teste, `n_trials`, cobertura mínima de horas) ficam em
 [config.yaml](config.yaml); todos os caminhos são relativos a esta pasta. Para um teste rápido que não
-toca nos resultados reais: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all xgb`.
+toca nos resultados reais: `PM_QUICK=1 PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all mlp`
+(`PM_QUICK=1` encurta épocas, curvas e bootstrap; a pasta precisa de uma cópia de
+`baselines_validacao.csv`).
 
-## Resultados (teste 2024)
+## Resultados
 
-Resumo em [CLAUDE.md](CLAUDE.md#8-resultados) e em `results/tabela_resultados.csv`; análise completa no
-notebook `08_comparacao`. A previsão dos 366 dias de 2024 de cada modelo está em
-`results/predictions/<modelo>_2024.csv` e todas juntas, com o observado em Congonhas, em
-`results/previsoes_2024.csv`; as séries contra a estação, em `results/figures/*_serie_2024*.png`, e as
-curvas de aprendizado (treino, validação e teste) dos modelos de ML, em
-`results/figures/*_curvas_aprendizado.png`. Todos os modelos usam apenas o MP2,5 da reanálise em *t* e
-*t*−1 e o calendário.
+Em andamento (2026-11-23): os modelos estão sendo refeitos **um por vez**. Prontos: baselines na
+validação (`04_baselines`, `results/baselines_validacao.csv`) e a **MLP, etapa 1** (`06_mlp`:
+configuração fixa, 1 seed, curvas de treino e validação, `results/predictions/mlp_val.csv`). XGBoost,
+LSTM, a comparação final (`08_comparacao`, ainda da formulação antiga) e a avaliação em 2024 vêm
+depois. Resumo em [CLAUDE.md](CLAUDE.md#8-resultados). Todos os modelos usam apenas o MP2,5 da reanálise
+em *t* e *t*−1; perda RMSE; redes com pesos iniciais próximos de zero.
 
 ## Acompanhando a busca de hiperparâmetros
 
-Cada estudo Optuna é salvo em `results/optuna/<modelo>.db` e pode ser retomado em qualquer
-máquina (reexecutar um notebook completa só os trials que faltam):
+Cada estudo Optuna é salvo em `results/optuna/<modelo>_<study_tag>.db` (o `study_tag` do
+`config.yaml` identifica a formulação) e pode ser retomado em qualquer máquina (reexecutar um notebook
+completa só os trials que faltam):
 
 ```bash
-optuna-dashboard sqlite:///results/optuna/xgboost.db
+optuna-dashboard sqlite:///results/optuna/xgboost_t1_v1.db
 ```
 
 ## Estrutura

@@ -14,9 +14,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Lê o ``config.yaml`` (por padrão, o da raiz do projeto).
 
-    Duas variáveis de ambiente permitem rodar sem alterar o arquivo: ``PM_RESULTS_DIR`` redireciona
-    ``paths.results`` (testes rápidos que não devem sobrescrever os resultados reais) e
-    ``PM_N_TRIALS`` limita o nº de trials do Optuna de todos os modelos.
+    Variáveis de ambiente permitem rodar sem alterar o arquivo: ``PM_RESULTS_DIR`` redireciona
+    ``paths.results`` (testes rápidos que não devem sobrescrever os resultados reais),
+    ``PM_N_TRIALS`` limita o nº de trials do Optuna de todos os modelos e ``PM_QUICK=1`` encurta
+    épocas, curvas e bootstrap (só para verificar que os notebooks rodam).
     """
     cfg_path = Path(path) if path else PROJECT_ROOT / "config.yaml"
     with cfg_path.open(encoding="utf-8") as f:
@@ -27,6 +28,9 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         cfg["optuna"]["n_trials"] = dict.fromkeys(
             cfg["optuna"]["n_trials"], int(os.environ["PM_N_TRIALS"])
         )
+    if os.environ.get("PM_QUICK") == "1":
+        cfg["training"] |= {"max_epochs": 6, "patience": 3, "curve_epochs": 6, "curve_rounds": 20}
+        cfg["evaluation"]["n_boot"] = 50
     return cfg
 
 
