@@ -21,8 +21,9 @@ from src.config import PROJECT_ROOT
 STEPS: dict[str, list[str]] = {
     "eda": ["01_eda_sisam", "02_eda_ground_truth", "03_alinhamento"],
     "baselines": ["04_baselines"],
+    "xgb": ["05_xgboost"],
     "mlp": ["06_mlp"],
-    # XGBoost (05), LSTM (07) e a comparação (08) serão refeitos um a um, depois da MLP
+    # LSTM (07) e a comparação (08) serão refeitos depois
 }
 
 

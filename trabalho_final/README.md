@@ -33,12 +33,18 @@ toca nos resultados reais: `PM_QUICK=1 PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> pyth
 
 ## Resultados
 
-Em andamento (2026-11-23): os modelos estão sendo refeitos **um por vez**. Prontos: baselines na
-validação (`04_baselines`, `results/baselines_validacao.csv`) e a **MLP, etapa 1** (`06_mlp`:
-configuração fixa, 1 seed, curvas de treino e validação, `results/predictions/mlp_val.csv`). XGBoost,
-LSTM, a comparação final (`08_comparacao`, ainda da formulação antiga) e a avaliação em 2024 vêm
-depois. Resumo em [CLAUDE.md](CLAUDE.md#8-resultados). Todos os modelos usam apenas o MP2,5 da reanálise
-em *t* e *t*−1; perda RMSE; redes com pesos iniciais próximos de zero.
+Em andamento: os modelos são refeitos **um por vez**, sempre comparados com a **regressão linear** das
+mesmas duas entradas (validação cruzada `TimeSeriesSplit` de 4 dobras em 2011–2023; teste = 2024 inteiro).
+
+- Baselines na validação: `04_baselines`, `results/baselines_validacao.csv`.
+- **XGBoost** (`05_xgboost`): `XGBRegressor` + grade do scikit-learn. Validação 7,41 × regressão 7,42;
+  teste 2024 8,81 × 8,88 µg/m³ (empate). Previsões: `results/predictions/xgboost_2024.csv`.
+- **MLP** (`06_mlp`): PyTorch, busca Optuna simples; seção de teste pronta, ainda não executada
+  (gerará `results/predictions/mlp_2024.csv`).
+- LSTM e a comparação final (`08_comparacao`, ainda da formulação antiga) vêm depois.
+
+Resumo em [CLAUDE.md](CLAUDE.md#8-resultados). Todos os modelos usam apenas o MP2,5 da reanálise em *t* e
+*t*−1; perda quadrática (RMSE); redes com pesos iniciais próximos de zero.
 
 ## Acompanhando a busca de hiperparâmetros
 

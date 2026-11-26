@@ -31,6 +31,8 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     if os.environ.get("PM_QUICK") == "1":
         cfg["training"] |= {"max_epochs": 6, "patience": 3, "curve_epochs": 6, "curve_rounds": 20}
         cfg["evaluation"]["n_boot"] = 50
+        grid = cfg["search_space"].get("xgboost", {})
+        cfg["search_space"]["xgboost"] = {k: v[:1] for k, v in grid.items()}  # 1 combinação
     return cfg
 
 

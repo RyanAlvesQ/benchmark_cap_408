@@ -52,6 +52,13 @@ baselines:
     min_samples_leaf: 5
 
 search_space:                   # limites superiores das redes, ajustados ao volume de dados:
+  xgboost:                      # notebook 05: grade simples do scikit-learn (ParameterGrid), sem Optuna;
+                                # 3 × 4 × 3 × 2 × 2 = 144 combinações × 4 dobras do TimeSeriesSplit
+    n_estimators: [100, 300, 600]     # número de árvores
+    max_depth: [2, 3, 4, 6]           # profundidade de cada árvore
+    learning_rate: [0.01, 0.05, 0.1]  # quanto de cada árvore entra na soma
+    subsample: [0.7, 1.0]             # fração dos dias sorteada para cada árvore
+    min_child_weight: [1, 10]         # mínimo de "peso" (≈ dias) numa folha
   mlp:                          # MLP simples (mestrando, 2026-11-23): só Adam, sem BatchNorm/LayerNorm,
                                 # sem scheduler; todos os intervalos em escala LINEAR (sem log)
     max_layers: 4               # camadas ocultas: 1 a 4 (6 camadas: RMSE pior no estudo v4)

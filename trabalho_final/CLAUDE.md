@@ -254,7 +254,9 @@ ficam sem entrada completa; com os 7 dias de alvo descartados no fim de cada blo
 | 2026-11-23 | **Busca da MLP mais rápida (mestrando: 106 min com 48 de 100 trials):** camadas 1–4, neurônios 16–128, lote 32 ou 64, até 100 épocas com paciência 15, 40 trials; estudo `mlp_t1_tss_v5` (substituído pela linha abaixo antes de rodar) | Medido no estudo `v4` (48 trials, interrompido): lote 16 ≈ 10× mais lento que 64 (2,6 × 0,24 min/trial) e TPE concentrado nele (41 de 48); > 180 neurônios 3× mais lento; 6 camadas com RMSE mediano pior (7,98); melhor época por dobra com mediana 16, p90 47, máx. 61. Os melhores trials ficaram todos em 6,98–7,09 (diferenças dentro do ruído entre dobras); persistência 6,59 |
 | 2026-11-23 | **Neurônios por camada escolhidos numa lista: 16, 32, 64, 128 ou 256** (mestrando), cada camada com o seu valor (`units_0` … `units_3`); estudo `mlp_t1_tss_v6` | Busca categórica em vez de inteiro contínuo; demais limites da linha anterior mantidos |
 | 2026-11-23 | **Barras de progresso (tqdm)** no treino (`fit(progress=...)`: época, RMSE de treino e de validação), na busca (`run_study(show_progress_bar=True)`: trials e melhor RMSE), nas curvas e na validação por dobra (mestrando); o teste usará o mesmo `refit_predict(progress=...)` | Só exibição: teste garante que a barra não altera o treino (pesos idênticos). Sem `ipywidgets` instalado, as barras são em texto |
-| 2026-11-23 | **Teste da MLP em 2024 pedido pelo mestrando** (seção 7 do `06_mlp`): modelo final treinado uma vez em 2011-01-03 a 2023-12-24 (gap de 7 dias antes do teste) com a configuração e o nº de épocas da validação cruzada, seed 42; previsão dos 366 dias de 2024 em `results/predictions/mlp_2024.csv` (`date`, `obs`, `pred`, `seed_42`) e métricas em `results/benchmark.csv`; baselines ajustados no mesmo período e comparados nos mesmos dias; RMSE por mês e série do ano contra a estação | Avaliação única: nada de 2024 volta para ajustar o modelo | "Uma MLP simples de entender e de implementar". Trade-off registrado: em escala linear, ≈ 90% dos sorteios de lr caem acima de 0,001. A busca anterior (`mlp_t1_tss_v1`, espaço amplo) foi interrompida com 53 trials e não foi usada |
+| 2026-11-23 | **Teste da MLP em 2024 pedido pelo mestrando** (seção 7 do `06_mlp`): modelo final treinado uma vez em 2011-01-03 a 2023-12-24 (gap de 7 dias antes do teste) com a configuração e o nº de épocas da validação cruzada, seed 42; previsão dos 366 dias de 2024 em `results/predictions/mlp_2024.csv` (`date`, `obs`, `pred`, `seed_42`) e métricas em `results/benchmark.csv`; baselines ajustados no mesmo período e comparados nos mesmos dias; RMSE por mês e série do ano contra a estação | Avaliação única: nada de 2024 volta para ajustar o modelo |
+| 2026-11-25 | **Referência dos modelos = regressão linear** (mestrando: "pare de comparar com a persistência"): MLP e XGBoost comparados só com a regressão linear de `rea(t)`, `rea(t−1)` nas mesmas dobras e em 2024; skill score = 1 − MSE(modelo)/MSE(regressão); comparações em todos os dias com alvo | A regressão usa exatamente a mesma informação dos modelos: mede o ganho da não linearidade. Trade-off registrado: a persistência (que vence todos na validação) deixa de aparecer nas tabelas dos modelos; continua descrita nos notebooks 02 e 04 |
+| 2026-11-25 | **XGBoost (notebook 05) com as ferramentas mais simples** (mestrando): `XGBRegressor` (API scikit-learn), `TimeSeriesSplit` do scikit-learn (as mesmas 4 dobras da MLP, conferidas), grade `ParameterGrid` + `cross_validate` (144 combinações: `n_estimators` 100/300/600, `max_depth` 2/3/4/6, `learning_rate` 0,01/0,05/0,1, `subsample` 0,7/1,0, `min_child_weight` 1/10), perda quadrática, seed 42, sem padronização (árvores); sem Optuna. Curvas de treino e validação árvore a árvore; função aprendida desenhada contra a regressão; teste 2024 com `results/predictions/xgboost_2024.csv` | Notebook didático: árvore de exemplo com os dados, boosting passo a passo (resíduos, η) antes da fórmula | "Uma MLP simples de entender e de implementar". Trade-off registrado: em escala linear, ≈ 90% dos sorteios de lr caem acima de 0,001. A busca anterior (`mlp_t1_tss_v1`, espaço amplo) foi interrompida com 53 trials e não foi usada |
 | 2026-11-21 | `ReduceLROnPlateau` monitora a perda de **treino** | O ajuste com validação e o reajuste final (sem validação) se comportam igual |
 | 2026-11-22 | **Pesos iniciais próximos de zero nas redes** (mestrando), em vez da inicialização padrão do PyTorch: `N(0, σ²)`, vieses nulos, σ buscado pelo Optuna em [1e-4, 5e-2] (escala log); vale para MLP e LSTM | Pesos exatamente zero criariam simetria (neurônios idênticos); com σ = 0,01 os pesos ficam ≈ 20× menores que os padrão. Risco: sinal e gradiente iniciais encolhem com camadas e σ pequenos (pior com SGD). As buscas de MLP e LSTM foram **refeitas do zero** (a versão anterior, com inicialização padrão, deu RMSE de 6,92 na MLP e 7,38 na LSTM em 2024 e foi descartada) |
 | 2026-11-22 | **Cada modelo prevê os 366 dias de 2024** e grava `results/predictions/<modelo>_2024.csv` (`obs`, `pred`, uma coluna por seed); `results/previsoes_2024.csv` reúne todos os modelos; métricas só nos 337 dias com dado da estação (mestrando) | O objetivo é a série do ano inteiro contra a estação; as entradas do SISAM existem em todos os dias |
@@ -381,6 +383,15 @@ sobre a regressão vem do viés menor (MB +2,65 × +3,26), dentro dos intervalos
 3,6 µg/m³ contra 7,9 do observado (achatadas perto da média). Antes de treinar, a rede prevê a média
 do treino (19,92) em todos os dias, com RMSE inicial = desvio do alvo (8,57).
 
+**XGBoost (`05_xgboost`, 2026-11-25; grade de 144 combinações, TimeSeriesSplit de 4 dobras, seed 42).**
+Escolhido: `max_depth` 2, `learning_rate` 0,01, 600 árvores, `subsample` 0,7, `min_child_weight` 1. Validação
+cruzada 2020–2023 (1320 dias, previsões fora da amostra): **XGBoost 7,41 (IC 7,00–7,87) × regressão linear
+7,42 (7,02–7,88)**, skill 0,00. **Teste 2024 (337 dias): XGBoost 8,81 (7,42–10,19) × regressão 8,88
+(7,45–10,39)**, skill +0,02, MB +1,87. Usa quase só `rea(t)` (importância 0,89); acompanha a reta entre 10 e
+80 µg/m³ de reanálise e **satura em ≈ 36 µg/m³** acima de ≈ 85 (árvores não extrapolam), sem alcançar os
+picos de 60+ de ago–set/2024. Árvores profundas sobreajustam (treino 3,6–5 × validação 8,0–8,7). Previsões em
+`results/predictions/xgboost_2024.csv`.
+
 ## 9. Problemas e pendências
 
 - Pendências de *t*+1: janela da LSTM (fixa em 2 passos); a reanálise CAMS não existe em tempo real
@@ -393,6 +404,10 @@ do treino (19,92) em todos os dias, com RMSE inicial = desvio do alvo (8,57).
 - **Nota de procedimento (2026-11-23):** o teste de fumaça da seção 7 do `06_mlp` (3 trials, 6 épocas,
   pasta temporária apagada) imprimiu métricas de 2024 de uma configuração trivial (MLP ≈ 9,1;
   persistência ≈ 7,2 µg/m³). Nada foi decidido com base nelas; a configuração real sai da busca.
+- **Nota de procedimento (2026-11-25):** o teste de fumaça do `05_xgboost` (grade de 1 combinação,
+  pasta temporária apagada) imprimiu métricas de 2024 de uma configuração trivial (XGBoost ≈ 9,5;
+  regressão ≈ 8,9 µg/m³). Nada foi decidido com base nelas. Daqui em diante, testes de fumaça devem
+  parar antes da seção de teste.
 - `notebooks/08_comparacao.ipynb` ainda é o da formulação antiga (fora do `run_all`); será refeito
   depois dos três modelos.
 
