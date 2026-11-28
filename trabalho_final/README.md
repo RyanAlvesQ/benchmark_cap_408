@@ -1,10 +1,10 @@
 # Estimativa diária de MP2,5 em Congonhas a partir da reanálise do SISAM
 
 Trabalho final de CAP-408 (INPE). Estima o MP2,5 diário medido na estação CETESB Congonhas
-(São Paulo-SP) a partir de dados tabulares da reanálise do SISAM para o município, comparando
-XGBoost, MLP e LSTM (PyTorch) com baselines (reanálise bruta, climatologia, regressão linear e
-Random Forest). Teste: ano de 2024. O protocolo completo, as decisões e os resultados estão no
-[CLAUDE.md](CLAUDE.md).
+(São Paulo-SP) em **2024** a partir das variáveis de reanálise do SISAM para o município (PM2,5, PM10,
+O₃, NO₂, CO e SO₂). A linha de trabalho é **explorar a correlação entre os poluentes** (Pearson e
+Spearman) para escolher as entradas de uma MLP em PyTorch. O protocolo, as decisões e os resultados estão
+no [CLAUDE.md](CLAUDE.md).
 
 ## Uso
 
@@ -12,29 +12,38 @@ Random Forest). Teste: ano de 2024. O protocolo completo, as decisões e os resu
 # na raiz do repositório (uma pasta acima): python -m venv .venv e ativar
 cd trabalho_final
 python -m pip install -r requirements.txt   # versões fixadas (instala também o pm25bench, da pasta acima)
-python -m src.fetch                         # baixa os dados (SHA-256 verificado) para data/raw
-python -m src.run_all                       # executa os 8 notebooks, em ordem
+python -m src.fetch                         # baixa os dados (SHA-256 verificado) e gera data/processed
+python -m src.run_all                       # executa os notebooks 01 a 06, em ordem
 python -m pytest                            # testes
 ```
 
-`python -m src.run_all` aceita etapas (`eda`, `baselines`, `xgb`, `mlp`, `lstm`, `compare`), por
-exemplo `python -m src.run_all baselines xgb`; `--list` mostra todas. Com `make` instalado, os alvos
-`make setup`, `make all` etc. chamam o mesmo executor (o Windows não traz o `make`). A venv precisa estar
-ativada: o kernel do Jupyter resolve o `python` pelo PATH.
+`python -m src.run_all` aceita etapas (`eda`, `corr`, `mlp`, `abl`), por exemplo `python -m src.run_all corr mlp`;
+`--list` mostra todas. Com `make` instalado, os alvos `make setup`, `make all` etc. chamam o mesmo executor
+(o Windows não traz o `make`). A venv precisa estar ativada: o kernel do Jupyter resolve o `python` pelo PATH.
 
-Parâmetros (seed, blocos de treino/validação/teste, `n_trials`, cobertura mínima de horas) ficam em
-[config.yaml](config.yaml); todos os caminhos são relativos a esta pasta. Para um teste rápido que não
-toca nos resultados reais: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all xgb`.
+Parâmetros (seed, blocos de treino/validação/teste, parâmetros do MLP) ficam em [config.yaml](config.yaml);
+todos os caminhos são relativos a esta pasta. Para um teste rápido que não toca nos resultados reais:
+`PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all mlp`.
 
-## Resultados (teste 2024)
+## Notebooks
 
-Resumo em [CLAUDE.md](CLAUDE.md#8-resultados) e em `results/tabela_resultados.csv`; análise completa no
-notebook `08_comparacao`. A previsão dos 366 dias de 2024 de cada modelo está em
-`results/predictions/<modelo>_2024.csv` e todas juntas, com o observado em Congonhas, em
-`results/previsoes_2024.csv`; as séries contra a estação, em `results/figures/*_serie_2024*.png`, e as
-curvas de aprendizado (treino, validação e teste) dos modelos de ML, em
-`results/figures/*_curvas_aprendizado.png`. Todos os modelos usam apenas o MP2,5 da reanálise em *t* e
-*t*−1 e o calendário.
+| Notebook | O que faz |
+|---|---|
+| `01_eda_sisam` | EDA da reanálise do SISAM (SP, 2010–2023) |
+| `02_eda_ground_truth` | EDA da estação de Congonhas (CETESB, 2011–2023) |
+| `03_correlacao_pearson` | Pearson entre as variáveis do SISAM e com a estação, com IC por bootstrap em blocos, nº efetivo de amostras, estabilidade e VIF |
+| `04_correlacao_spearman` | o mesmo com Spearman, mais a comparação Pearson × Spearman e o ranking que alimenta a seleção de features |
+| `05_mlp_sisam_congonhas` | MLP com lag adaptada do notebook-base `02_MLP_SPM_com_lag`: entradas do SISAM, alvo a estação, teste 2024 |
+| `06_mlp_sisam_congonhas_ablação` | ablação das entradas da MLP (só PM2,5; + CO e SO₂; + NO₂; + O₃), sem o PM10 (redundante), cada conjunto com a própria busca; diferenças com IC pareado e Diebold–Mariano |
+| `02_MLP_SPM_com_lag` | notebook-base original (RJ), mantido só como referência |
+
+## Resultados
+
+Correlações em `results/correlacao_*.csv`; previsão do MLP para os 366 dias de 2024 em
+`results/predictions/mlp_sisam_2024.csv` (e as 5 seeds em `mlp_sisam_2024_seeds.csv`); ablação em `results/ablacao_entradas*.csv` e `results/predictions/ablacao_2024.csv`; figuras em
+`results/figures/`. O resumo e a discussão estão no [CLAUDE.md](CLAUDE.md#8-resultados) e no fim de cada notebook.
+Os resultados da versão anterior (baselines, XGBoost, MLP e LSTM só com PM2,5) foram removidos e podem ser
+recuperados do commit `cc1d4db`.
 
 ## Acompanhando a busca de hiperparâmetros
 
@@ -42,18 +51,17 @@ Cada estudo Optuna é salvo em `results/optuna/<modelo>.db` e pode ser retomado 
 máquina (reexecutar um notebook completa só os trials que faltam):
 
 ```bash
-optuna-dashboard sqlite:///results/optuna/xgboost.db
+optuna-dashboard sqlite:///results/optuna/mlp_sisam.db
 ```
 
 ## Estrutura
 
 ```
-notebooks/   01_eda_sisam · 02_eda_ground_truth · 03_alinhamento · 04_baselines
-             05_xgboost · 06_mlp · 07_lstm · 08_comparacao
-src/         código compartilhado (dados, features, métricas, redes, Optuna, gráficos, run_all)
-tests/       pytest: regras do protocolo, métricas, redes e registro de resultados
-results/     benchmark.csv · previsoes_2024.csv · predictions/ · optuna/ · best_params/ ·
-             models/ (fora do git) · figures/
+notebooks/   01_eda_sisam · 02_eda_ground_truth · 03_correlacao_pearson · 04_correlacao_spearman
+             05_mlp_sisam_congonhas · 06_mlp_sisam_congonhas_ablação · 02_MLP_SPM_com_lag (referência)
+src/         código compartilhado (dados, correlação, gráficos, run_all) e módulos legados do pipeline anterior
+tests/       pytest: correlações, regras do protocolo, métricas, redes e registro de resultados
+results/     correlacao_*.csv · predictions/ · optuna/ · figures/ · models/ (fora do git)
 data/        raw/ (fora do git, baixado por `python -m src.fetch`) · processed/
 ```
 

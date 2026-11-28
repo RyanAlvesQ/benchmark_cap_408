@@ -120,3 +120,36 @@ def dm_matrix(losses: dict[str, np.ndarray], max_lag: int = 7) -> tuple[pd.DataF
 def thresholds(cfg: dict[str, Any]) -> list[float]:
     """Limiares das métricas categóricas (OMS 15 µg/m³ e CONAMA 25 µg/m³)."""
     return list(cfg["evaluation"]["thresholds"])
+
+
+def paired_rmse_diff_ci(
+    obs: np.ndarray,
+    pred_a: np.ndarray,
+    pred_b: np.ndarray,
+    blocks: np.ndarray,
+    n_boot: int = 1000,
+    seed: int = 42,
+    level: float = 0.95,
+) -> tuple[float, float, float]:
+    """Diferença de RMSE (A − B) e seu IC por bootstrap em blocos, com os mesmos dias nos dois.
+
+    Reamostrar os mesmos blocos para os dois modelos preserva o pareamento (um dia difícil pesa nos
+    dois), o que dá um intervalo bem mais estreito que comparar os IC de cada RMSE. Se o intervalo
+    não contém 0, a diferença é distinguível do ruído de amostragem dos dias.
+
+    Returns
+    -------
+    tuple of float
+        Diferença observada, limite inferior e limite superior.
+    """
+    o, a, b = (np.asarray(v, float) for v in (obs, pred_a, pred_b))
+    _, inverse = np.unique(blocks, return_inverse=True)
+    groups = [np.flatnonzero(inverse == i) for i in range(inverse.max() + 1)]
+    rng = np.random.default_rng(seed)
+    out = np.empty(n_boot)
+    for i in range(n_boot):
+        idx = np.concatenate([groups[j] for j in rng.integers(0, len(groups), len(groups))])
+        out[i] = np.sqrt(np.mean((a[idx] - o[idx]) ** 2)) - np.sqrt(np.mean((b[idx] - o[idx]) ** 2))
+    lo, hi = np.quantile(out, [(1 - level) / 2, 1 - (1 - level) / 2])
+    diff = np.sqrt(np.mean((a - o) ** 2)) - np.sqrt(np.mean((b - o) ** 2))
+    return float(diff), float(lo), float(hi)

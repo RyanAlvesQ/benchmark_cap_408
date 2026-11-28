@@ -2,8 +2,8 @@
 
 Uso (com a venv ativada, dentro de ``trabalho_final/``)::
 
-    python -m src.run_all            # tudo: EDA, baselines, XGBoost, MLP, LSTM e comparação
-    python -m src.run_all baselines xgb
+    python -m src.run_all            # tudo: EDA, correlações e MLP
+    python -m src.run_all corr mlp
     python -m src.run_all --list
 
 As variáveis ``PM_N_TRIALS`` e ``PM_RESULTS_DIR`` (ver ``src/config.py``) permitem um teste
@@ -19,12 +19,10 @@ import time
 from src.config import PROJECT_ROOT
 
 STEPS: dict[str, list[str]] = {
-    "eda": ["01_eda_sisam", "02_eda_ground_truth", "03_alinhamento"],
-    "baselines": ["04_baselines"],
-    "xgb": ["05_xgboost"],
-    "mlp": ["06_mlp"],
-    "lstm": ["07_lstm"],
-    "compare": ["08_comparacao"],
+    "eda": ["01_eda_sisam", "02_eda_ground_truth"],
+    "corr": ["03_correlacao_pearson", "04_correlacao_spearman"],
+    "mlp": ["05_mlp_sisam_congonhas"],
+    "abl": ["06_mlp_sisam_congonhas_ablação"],
 }
 
 

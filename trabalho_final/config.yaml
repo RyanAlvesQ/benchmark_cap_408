@@ -80,3 +80,38 @@ optuna:
     xgboost: null
     mlp: null
     lstm: null
+
+# Notebook 05 (MLP com lag), adaptado do notebook-base 02_MLP_SPM_com_lag. Entradas: variáveis de
+# reanálise do SISAM (todos os poluentes); alvo: MP2,5 da estação de Congonhas; teste: 2024.
+mlp_sisam:
+  lags: [0, 1]                  # 0 = mesmo dia (t), 1 = dia anterior (t-1); nunca dias futuros.
+                                # [1] reproduz o base estrito (prever o dia D só com D-1)
+  top_k: 4                      # features mantidas pela seleção por Spearman (como no base)
+  n_trials: 40                  # Optuna (o base usa 80; reduzido pelo custo em CPU, ver notebook)
+  n_eval_folds: 6               # janelas deslizantes avaliadas por trial (o base usa 12)
+  warmup_months: 6              # histórico mínimo de treino antes da 1ª janela de validação
+  val_window_months: 3          # o base usa 1 mês; janelas de 1 mês têm só 12–31 dias e deixam o objetivo ruidoso
+  step_months: 3
+  max_layers: 8                 # o base permite até 12
+  hidden_sizes: [32, 64, 128, 256]
+  batch_sizes: [32, 64, 128]    # o base usa 16, 32 e 64
+  init_std: [1.0e-4, 5.0e-2]    # pesos iniciais próximos de zero (escala log); null = padrão do PyTorch
+  tune_epochs: 200
+  tune_patience: 20
+  final_epochs: 300             # CV e treino final (como no base)
+  final_patience: 40
+  cv_splits: 5                  # TimeSeriesSplit
+  n_seeds: 5                    # extra: estabilidade do treino final entre seeds
+
+# Notebook 06: ablação das entradas da MLP (mesmo protocolo e mesmo espaço de busca do bloco mlp_sisam,
+# com lags, nº de trials e de seeds herdados dele). Cada conjunto usa lag 0 e lag 1 de cada poluente.
+ablation_sisam:
+  exclude: [PM10]               # PM2,5 é parte do PM10 (e na reanálise o PM10 é cópia do PM2,5): redundante
+  sets:
+    pm25: [PM2.5]                           # referência: só o PM2,5
+    pm25_co_so2: [PM2.5, CO, SO2]           # + os dois mais ligados ao PM2,5 (combustão)
+    pm25_co_so2_no2: [PM2.5, CO, SO2, NO2]  # + NO2
+    sem_pm10: [PM2.5, CO, SO2, NO2, O3]     # todos, menos o PM10 (O3 é o único independente)
+  spearman_topk: true           # + top-k por Spearman (como no notebook 05), mas sem os poluentes de `exclude`
+  control_notebook_05: true     # roda também a seleção do notebook 05 (top-4 por Spearman, com PM10), só para
+                                # verificar que este módulo reproduz o resultado do notebook 05

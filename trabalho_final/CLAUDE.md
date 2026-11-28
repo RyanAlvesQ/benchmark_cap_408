@@ -7,18 +7,23 @@ resultado). Sem dados brutos, credenciais nem caminhos absolutos.
 
 Trabalho final de CAP-408 (Mestrado em Computação Aplicada, INPE).
 
-**Pergunta:** modelos de ML (XGBoost, MLP e LSTM em PyTorch) conseguem estimar o MP2,5 diário
-medido na estação CETESB Congonhas (São Paulo-SP) a partir da reanálise do SISAM para o
-município de São Paulo, e esse ganho é real em relação (i) ao produto bruto da reanálise,
-(ii) à regressão linear e (iii) à climatologia?
+**Rumo atual (desde 2026-11-27).** Explorar a **correlação entre os poluentes** da reanálise do SISAM
+(PM2,5, PM10, O₃, NO₂, CO e SO₂ para o município de São Paulo), medida com **Pearson e Spearman**, para
+ajudar o modelo de material particulado, e estimar com uma **MLP** (PyTorch) o MP2,5 diário medido na
+estação CETESB Congonhas em **2024**.
 
-É um problema de **estimativa contemporânea** (correção/downscaling de viés do dia *t*), não de
-previsão: nenhuma defasagem do ground truth entra como entrada.
+**Perguntas.** (i) Como os poluentes da reanálise se relacionam entre si e com a estação, e com que
+incerteza? (ii) Uma MLP alimentada por poluentes escolhidos por Spearman reproduz a série de 2024 da
+estação muito melhor que a reanálise bruta? (iii) Os outros poluentes ajudam além do PM2,5?
 
-**Entradas (decisão de 2026-11-19):** somente o MP2,5 da reanálise do SISAM em *t* (hoje) e
-*t*−1 (ontem), mais as variáveis de calendário. Os demais poluentes do SISAM (MP10, O₃, NO₂,
-CO, SO₂) ficam de fora por ora. O MP2,5 observado na CETESB nunca é entrada (nem em *t*, nem
-em *t*−1, nem em outra defasagem) e a reanálise de dias futuros também não.
+**Entradas.** Variáveis de reanálise do SISAM com lags 0 e 1 (hoje e ontem; **nunca dias futuros**),
+escolhidas por |ρ| de Spearman no período treino + validação (top-4). **Nenhuma defasagem da estação entra.**
+O modelo é uma adaptação do notebook-base `02_MLP_SPM_com_lag` (MLP para o PM2,5 do RJ); os passos dele foram mantidos.
+
+**Histórico.** Até 2026-11-22 o projeto estimava a estação só com o PM2,5 da reanálise (baselines, XGBoost,
+MLP, LSTM e comparação; melhor RMSE de 6,82 µg/m³ em 2024). Esse pipeline e seus resultados foram **removidos a
+pedido do mestrando** em 2026-11-27 e estão no commit `cc1d4db` do repositório. Os módulos de apoio
+dele em `src/` (`nn`, `tuning`, `baselines`, `metrics`, `benchmark`, `features`) ficaram como legado, com testes.
 
 Este projeto vive em `trabalho_final/` dentro do repositório do benchmark da turma (`pm25bench`,
 pasta acima) e reutiliza seus leitores e o download verificado por hash. O protocolo daqui
@@ -37,24 +42,20 @@ FAIR e reprodutibilidade 10%, discussão científica 10%, apresentação 5%. "Ma
 domina a nota": um estudo de validação, estatístico ou de processamento pode obter nota máxima.
 Os slides pedem: baseline (ex.: persistência → regressão linear → random forest), 4–6 figuras
 principais, cada gráfico com uma pergunta, e interpretação das *causas* do erro.
-**Tudo neste projeto é mutável nesta fase** (inclusive as entradas: outros poluentes são
-permitidos); as decisões da seção 4 valem até serem revistas explicitamente.
+**Tudo neste projeto é mutável nesta fase**; as decisões da seção 4 valem até serem revistas explicitamente.
 
 ## 2. Papel do Claude e regras de trabalho
 
 - Atuar como professor orientador (PhD em ML e modelagem atmosférica), explicando decisões
   metodológicas e riscos (vazamento, viés, sobreajuste) nas células markdown (em português,
   texto objetivo e impessoal).
-- **Não avançar de etapa sem a confirmação do mestrando.** Ao fim de cada etapa: resumo curto
-  (o que foi feito, decisões, o que validar). Exceção: em 2026-11-21 o mestrando pediu os
-  modelos de MP2,5 "agora", e as etapas 3 a 7 foram executadas em sequência.
-- Não presumir nomes de colunas, unidades ou fuso: registrar o que foi verificado; perguntar
-  quando ambíguo.
+- **Não avançar de etapa sem a confirmação do mestrando**, salvo pedido explícito de executar uma sequência.
+- Não presumir nomes de colunas, unidades ou fuso: registrar o que foi verificado; perguntar quando ambíguo.
 - 2024 não participa de normalização, seleção de variáveis, busca de hiperparâmetros nem
-  early stopping; é avaliado uma única vez, no final.
-- Proibido KFold aleatório ou shuffle. Sem defasagens do ground truth como entrada (se
-  testadas, em experimento separado e identificado).
+  early stopping; é avaliado uma única vez, no final. A curva de teste nas figuras é só diagnóstico.
+- Proibido KFold aleatório. Sem defasagens do ground truth como entrada e sem reanálise de dias futuros.
 - Notebooks rodam de cima a baixo (Restart & Run All); código comum em `src/`.
+- **Seguir os passos do notebook-base** ao adaptar a MLP; toda diferença fica justificada no notebook.
 
 ## 3. Dados
 
@@ -136,10 +137,11 @@ A CETESB **não tem alvo em 2010** (0 de 365 dias válidos): o treino supervisio
    frente a seg–sáb; Kruskal-Wallis p ≈ 1e-15); a reanálise não tem (p = 0,91). O dia da semana
    traz informação ausente do SISAM, concentrada no domingo (não senoidal).
 8. **Outros poluentes são redundantes com o MP2,5 da reanálise (EDA, notebook 01):** r com
-   `rea_pm2_5`: PM10 = 1,00; CO = 0,96; SO₂ = 0,89; NO₂ = 0,85; O₃ ≈ −0,03 (hipótese: excluí-los
-   custa pouco; testar em ablação futura).
-9. **Extremos da reanálise:** 2013-09-01 (232,5 µg/m³) e 21–24/08/2021 (124–160); o notebook 03
-   confronta esses dias com o observado.
+   `rea_pm2_5`: PM10 = 1,00; CO = 0,96; SO₂ = 0,89; NO₂ = 0,85; O₃ ≈ −0,03. Quantificado, com
+   incerteza, nos notebooks 03 e 04 (seção 3.4).
+9. **Extremos da reanálise:** 2013-09-01 (232,5 µg/m³; a estação mediu 32,6) e 21–24/08/2021
+   (124–160 µg/m³; estação 29–43): a reanálise exagera episódios de fumaça em relação à estação
+   (análise do pipeline anterior, commit `cc1d4db`).
 10. **Deslocamento temporal entre o "dia" do SISAM e o dia local da CETESB (verificado em
     2026-11-21, treino 2011–2020):** variando a janela de 24 h do observado, a correlação com
     `rea_pm2_5(D)` é 0,677 no dia local (deslocamento 0), 0,708 no dia UTC (+3 h) e **máxima
@@ -150,7 +152,7 @@ A CETESB **não tem alvo em 2010** (0 de 365 dias válidos): o treino supervisio
     instantes (00 e 12 UTC) foi **descartada** pela informação do mestrando de que todos os passos de
     3 h entram; a causa fica em aberto (fase do ciclo diurno do modelo, definição do "dia"). **Decisão
     (2026-11-21): manter o dia local e as entradas *t* e *t*−1; reanálise de *t*+1 não pode ser usada.**
-    Fica como limitação que reduz o teto de desempenho (notebook 03, seção 4).
+    Fica como limitação que reduz o teto de desempenho (análise do pipeline anterior, commit `cc1d4db`).
 11. **Documentação do SISAM** (páginas do site lidas em 2026-11-21; sem menção a EAC4/NRT,
     resolução, agregação municipal, versão ou citação): o site cita "dados de 2010 a dezembro de
     2025", datas de download em **UTC** e uma opção **"Reanálise Calibrada"** para seis municípios,
@@ -161,65 +163,74 @@ A CETESB **não tem alvo em 2010** (0 de 365 dias válidos): o treino supervisio
     é campo do modelo, corrigido indiretamente via AOD. Não confirmado na documentação primária
     (página do Confluence retornou 404); ver Inness et al. (2019, ACP) e a aba Documentation do ADS.
 
+### 3.4 Achados das correlações (notebooks 03 e 04; reanálise do SISAM, SP, 2010–2023)
+
+Intervalos de 95% por bootstrap em blocos de 7 dias; o nº efetivo de amostras (Bartlett) é ≈ 2.000 dos
+5.113 dias, então só o valor-p ajustado é válido (ex.: O₃–PM2,5 tem p ingênuo 0,026 e ajustado 0,19).
+
+| Par | Pearson | Spearman |
+|---|---|---|
+| PM2,5 × PM10 | 1,000 | 1,000 |
+| PM2,5 × CO | 0,963 | 0,951 |
+| PM2,5 × SO₂ | 0,893 | 0,936 |
+| PM2,5 × NO₂ | 0,845 | 0,906 |
+| PM2,5 × O₃ | −0,031 (IC −0,078 a 0,013) | −0,039 |
+
+- **PM10 é cópia do PM2,5** (VIF ≈ 2.800). CO, SO₂ e NO₂ são muito colineares com ele (mesmo sem o PM10, VIF
+  do PM2,5 = 20,7 e do CO = 16,3). Parte da correlação é **estrutural**: os poluentes saem do mesmo modelo.
+- **O₃ é o único independente, e instável:** o sinal da correlação com o PM2,5 muda entre anos (−0,22 a +0,18).
+- **Extremos não dominam:** winsorizar em P1–P99 muda o Pearson em no máximo 0,023.
+- Spearman > Pearson nos pares com NO₂ e SO₂ (até +0,07): relações monotônicas, um pouco curvas.
+- **Com a estação (2011–2023):** o **mesmo dia** (lag 0) correlaciona bem mais que o dia anterior (lag 1). Spearman:
+  PM2,5 0,638, PM10 0,634, SO₂ 0,624, CO 0,606, NO₂ 0,576 (lag 0) contra 0,33–0,40 (lag 1) e O₃ ≈ 0,22.
+  Os intervalos das cinco do mesmo dia se sobrepõem: sem ranking estatisticamente claro entre elas.
+- **O critério do notebook-base** (top-4 por |ρ|) escolhe PM2,5, PM10, SO₂ e CO do mesmo dia: com o PM10
+  duplicado, são **3 sinais distintos**, e o NO₂ (menos redundante) fica de fora.
+
 ## 4. Decisões metodológicas
 
 | Data | Decisão | Justificativa |
 |---|---|---|
-| 2026-11-19 | Alvo = MP2,5 diário, estação 73 | Único poluente com ground truth disponível nos arquivos; diretriz diária da OMS = 15 µg/m³ |
-| 2026-11-19 | Projeto em `trabalho_final/` reutilizando leitores do `pm25bench` | Evita duplicar leitura/hash; `.gitignore` e `src/` da raiz pertencem ao pacote |
-| 2026-11-19 | **Entradas definidas pelo mestrando:** `rea_pm2_5` em *t* e *t*−1 (+ calendário); sem os outros poluentes do SISAM | Isola o ganho de corrigir o MP2,5 da reanálise. Calendário mantido por não ser poluente (**confirmar**). Para o dia 2011-01-01, *t*−1 vem do SISAM de 2010 (sem lacunas) |
-| 2026-11-19 | LSTM com `lookback = 2` (confirmado pelo mestrando, "pode") | Os três modelos recebem a mesma informação, para comparar arquiteturas e não conteúdo. Com 2 passos a LSTM pouco difere da MLP: janelas longas (3–60) ficam como experimento separado e identificado |
-| 2026-11-19 | `min_coverage = 0,75` (18 h) | Igual ao `pm25bench`; parâmetro no `config.yaml` |
-| 2026-11-19 | Dia sem alvo válido é descartado (sem imputação) | Imputar o alvo criaria "verdade" artificial e inflaria métricas |
-| 2026-11-19 | **Divisão definida pelo mestrando:** treino 2010–2020 (efetivo 2011–2020, sem alvo em 2010), validação 2021–2023, teste 2024 | Blocos contínuos de tempo. Substitui o desenho inicial (TimeSeriesSplit de 5 dobras sobre 2011–2023) |
-| 2026-11-19 | Validação = bloco fixo 2021–2023 para Optuna e early stopping; modelo final reajustado em 2011–2023 (confirmado pelo mestrando, "pode") | Reajustar com os anos mais próximos de 2024 reduz o efeito do deslocamento de distribuição e da deriva da razão reanálise/observado (EDA). Alternativa descartada por ora: folds expansivos que validam 2021, 2022 e 2023 |
-| 2026-11-19 | `gap_days = 7` entre blocos (confirmado) | EDA: autocorrelação do alvo de 0,67 (1 d), 0,42 (2 d), 0,30 (3 d), 0,23 (7 d) e patamar ≈ 0,2 (sazonalidade): em 7 dias resta só a dependência sazonal |
-| 2026-11-19 | Calendário: sin/cos do dia do ano; dia da semana em one-hot (confirmado) | EDA: o ciclo semanal está só no alvo e se concentra no domingo (−13%); um sin/cos de período 7 não o representa e o rótulo numérico impõe ordem falsa. Ablação na etapa 3 |
-| 2026-11-19 | Nenhum outlier removido nem winsorizado; sem imputação de entradas ou alvo; `log` de entrada/alvo só como experimento identificado | EDA: extremos são episódios reais (jun–set); `log(rea_pm2_5)` é simétrico (assimetria 0,03) e `log1p(alvo)` quase (0,09), mas a escolha só pode ser feita na validação |
-| 2026-11-19 | Sem variável de tendência (ano) por ora | A tendência do alvo (−32% entre 2011 e 2022) exigiria extrapolar para 2024; só com validação explícita |
-| 2026-11-19 | Treino em CPU nesta máquina; GPU NVIDIA do mestrando para a busca pesada | A GPU local é uma Radeon RX 460 (sem CUDA). Dispositivo automático CUDA → MPS → CPU; estudos Optuna em SQLite são retomáveis entre máquinas |
-| 2026-11-21 | **Sem reanálise de *t*+1; dia local mantido; sem e-mail ao INPE** (mestrando) | *t*+1 não existiria em uso em tempo real; a limitação (R² +0,05 com *t*+1) vai para a discussão |
-| 2026-11-21 | Primeiro só MP2,5 (t, t−1); ablação com os outros poluentes depois (mestrando) | Isola o efeito de cada grupo de entradas; o código já lê as entradas do `config.yaml` (`sisam_features`) |
-| 2026-11-21 | **Espaço de busca das redes reduzido:** MLP 1–4 camadas × 16–256 neurônios; LSTM oculto 16–128, 1–2 camadas, cabeça 0–2 × 16–128; janela da LSTM fixa em 2; `max_epochs` 200, paciência 20 | O enunciado autoriza ajustar ao volume de dados. Medido em CPU: MLP 6×1024 = 6,7 s/época e BiLSTM 512×4 = 42 s/época (horas por trial); com ≈ 3,4 mil dias de treino a capacidade seria excessiva |
-| 2026-11-21 | XGBoost também com 5 seeds; Random Forest como baseline extra; métricas categóricas (POD/FAR/CSI) a 15 e 25 µg/m³ | A seed influencia a amostragem de linhas/colunas; o slide 12 cita Random Forest; os slides pedem POD/FAR/CSI |
-| 2026-11-21 | Diebold–Mariano com perda quadrática diária (média entre seeds nas redes), variância de Newey–West (7 defasagens) e correção de Holm | Perdas diárias são autocorrelacionadas; 21 comparações pareadas |
-| 2026-11-21 | `ReduceLROnPlateau` monitora a perda de **treino** | O ajuste com validação e o reajuste final (sem validação) se comportam igual |
-| 2026-11-22 | **Pesos iniciais próximos de zero nas redes** (mestrando), em vez da inicialização padrão do PyTorch: `N(0, σ²)`, vieses nulos, σ buscado pelo Optuna em [1e-4, 5e-2] (escala log); vale para MLP e LSTM | Pesos exatamente zero criariam simetria (neurônios idênticos); com σ = 0,01 os pesos ficam ≈ 20× menores que os padrão. Risco: sinal e gradiente iniciais encolhem com camadas e σ pequenos (pior com SGD). As buscas de MLP e LSTM foram **refeitas do zero** (a versão anterior, com inicialização padrão, deu RMSE de 6,92 na MLP e 7,38 na LSTM em 2024 e foi descartada) |
-| 2026-11-22 | **Cada modelo prevê os 366 dias de 2024** e grava `results/predictions/<modelo>_2024.csv` (`obs`, `pred`, uma coluna por seed); `results/previsoes_2024.csv` reúne todos os modelos; métricas só nos 337 dias com dado da estação (mestrando) | O objetivo é a série do ano inteiro contra a estação; as entradas do SISAM existem em todos os dias |
-| 2026-11-22 | Gráfico da série de 2024 × estação de Congonhas ao final dos notebooks 04 a 07 e painéis por modelo e sobreposição no 08 (mestrando) | Ver qual modelo ficou mais próximo da estação ao longo do ano |
-| 2026-11-22 | **Curvas de aprendizado** (RMSE de treino, validação e teste por época ou árvore, 5 seeds) nos notebooks 05 a 07 (mestrando): (a) ajuste só no treino, (b) reajuste final em 2011–2023 | Diagnosticar sobreajuste e variância. **O teste entra só como diagnóstico, calculado depois de todas as decisões, e nunca decide época, árvores ou hiperparâmetros** (usá-lo para isso seria vazamento). Medir as curvas não altera o treino, e os resultados não mudaram |
-| 2026-11-22 | Testes unitários (`tests/`), lint (`ruff.toml`, notebooks excluídos), executor `src/run_all.py` | O Windows desta máquina não tem `make`; os testes cobrem as regras do protocolo (sem dia futuro, blocos e gap, sem vazamento no registro, determinismo das redes) |
+| 2026-11-19 | Alvo = MP2,5 diário, estação 73 (Congonhas) | Único poluente com ground truth nos arquivos; diretriz diária da OMS = 15 µg/m³ |
+| 2026-11-19 | Projeto em `trabalho_final/` reutilizando leitores e download do `pm25bench` | Evita duplicar leitura e verificação de hash |
+| 2026-11-19 | `min_coverage = 0,75` (18 h); dia sem alvo é **descartado**, sem imputação | Igual ao `pm25bench`; imputar o alvo criaria "verdade" artificial |
+| 2026-11-19 | **Divisão por anos (mestrando):** treino 2011–2020 (2010 não tem alvo), validação 2021–2023, teste 2024 | Blocos contínuos de tempo; substitui o 70/15/15 do base para que o teste seja 2024 |
+| 2026-11-19 | Nenhum outlier removido ou winsorizado; sem variável de tendência (ano) | Extremos são episódios reais; tendência exigiria extrapolar para 2024 |
+| 2026-11-19 | Treino em CPU; GPU NVIDIA do mestrando para buscas pesadas; estudos Optuna em SQLite | A GPU local (Radeon RX 460) não tem CUDA; os estudos são retomáveis entre máquinas |
+| 2026-11-21 | **Sem reanálise de *t*+1; dia local mantido; sem e-mail ao INPE** (mestrando) | *t*+1 não existiria em uso em tempo real; o "dia" do SISAM está deslocado ≈ 10 h (seção 3.3, item 10) |
+| 2026-11-22 | **Pesos iniciais próximos de zero** nas redes (mestrando): `N(0, σ²)`, vieses nulos, σ buscado pelo Optuna em [1e-4, 5e-2] | Zeros exatos criariam simetria; com muitas camadas o sinal inicial encolhe (o Optuna decide σ) |
+| 2026-11-22 | Previsão dos **366 dias** de 2024, CSV e gráfico série × estação; curvas de treino, validação e teste (o teste só como diagnóstico) (mestrando) | Ver a série do ano todo contra a estação; diagnosticar sobreajuste sem decidir nada pelo teste |
+| 2026-11-22 | Testes unitários, `ruff.toml`, executor `src/run_all.py` | O Windows desta máquina não tem `make` |
+| 2026-11-27 | **Mudança de rumo (mestrando):** apagar baselines, XGBoost, MLP, LSTM, alinhamento e comparação antigos; explorar a correlação entre poluentes do SISAM | Recuperáveis no commit `cc1d4db`; o `src/` do pipeline antigo fica como legado |
+| 2026-11-27 | Notebooks: 01/02 EDA, **03 Pearson, 04 Spearman**, **05 MLP**. O base original (`02_MLP_SPM_com_lag`) fica intacto como referência e a adaptação é um arquivo novo (`05_mlp_sisam_congonhas`) | O base não está versionado (única cópia); o prefixo `02_` já pertencia ao EDA do ground truth |
+| 2026-11-27 | **Entradas:** os 6 poluentes do SISAM em lag 0 e lag 1 (12 candidatas), top-4 por \|ρ\| de Spearman em 2011–2023 (passo do base) | Spearman do mesmo dia com a estação é 0,58–0,64 contra 0,33–0,40 do dia anterior; `lags: [1]` no `config.yaml` reproduz o base estrito (D só com D−1) |
+| 2026-11-27 | **Correlações:** valor-p ajustado por nº efetivo de amostras (Bartlett), IC por bootstrap em blocos de 7 dias, VIF; só 2010/2011–2023 | Séries diárias autocorrelacionadas tornam o p ingênuo otimista; 2024 não orienta nenhuma escolha |
+| 2026-11-27 | **MLP, passos do base mantidos:** lags → split → Spearman top-k → arrays → MLP com early stopping (MSE) → janelas deslizantes → Optuna → `TimeSeriesSplit(5)` → treino final no bloco de treino (sem reajuste) → teste; sem calendário; `DataLoader` sem embaralhar | Pedido do mestrando ("siga os passos explícitos do base"); os riscos dos passos mantidos estão no notebook |
+| 2026-11-27 | **Ablação das entradas em arquivo separado** (`06_mlp_sisam_congonhas_ablação`; o 05 não foi alterado) e **sem o PM10**: o PM2,5 é parte do PM10 e na reanálise o PM10 é cópia do PM2,5 (mestrando). Conjuntos: só PM2,5; + CO e SO₂; + NO₂; + O₃; top-4 de Spearman sem PM10; controle = seleção do 05 (com PM10). Cada conjunto com a própria busca Optuna; escolha pela validação, teste só relatado | O 05 segue o base à risca (inclui o PM10); a ablação isola o efeito dos outros poluentes. O controle verifica que o módulo `src/mlp_sisam.py` reproduz o 05 |
+| 2026-11-27 | **Adaptações de custo ao Optuna:** 40 trials (base: 80), 6 folds (base: 12) espaçados em 2021–2023 com janelas de 3 meses (base: 1), até 8 camadas (base: 12), lotes 32–128 (base: 16–64), poda, semente por trial | Série 4× maior que a do base (0,1–1,4 s/época em CPU); janelas de 1 mês dão 12–31 dias e deixam o objetivo ruidoso; os 12 primeiros folds cairiam em 2011–2012 |
 
-## 5. Protocolo do benchmark
+**Decisões do pipeline anterior superadas em 2026-11-27** (código legado e resultados no commit `cc1d4db`): só o PM2,5 como
+entrada; variáveis de calendário (doy sin/cos, dia da semana one-hot); LSTM com janela de 2 dias; XGBoost e Random
+Forest; reajuste final em treino + validação; `gap_days = 7`; Diebold–Mariano com Holm; espaço de busca reduzido
+(MLP até 4 camadas × 256).
 
-Idêntico para todos os modelos (detalhes completos no enunciado do trabalho).
+## 5. Protocolo
 
-**Entradas:** `rea_pm2_5(t)`, `rea_pm2_5(t-1)` e calendário (sin/cos do dia do ano, dia da
-semana). Descritivo no treino 2011–2020 (n = 3362 dias): r(obs, rea_t) = 0,68; r(obs, rea_t−1)
-= 0,44; r(rea_t, rea_t−1) = 0,62. Numa regressão linear simples o *t*−1 não melhora o ajuste
-(R² = 0,459 com e sem ele; coeficiente 0,015): qualquer ganho do dia anterior teria de vir de
-efeitos não lineares ou de interação.
-
-1. Treino 2011–2020, validação 2021–2023, teste 2024 (holdout, avaliado uma vez). Blocos de
-   tempo; sem KFold/shuffle. (Divisão do mestrando; ver seção 4 sobre o uso da validação.)
-2. Validação: bloco fixo 2021–2023 como objetivo do Optuna e para early stopping.
-3. `StandardScaler` nas entradas ajustado só no treino (e em treino+val no modelo final);
-   alvo padronizado em MLP/LSTM, com inversão antes das métricas (µg/m³).
-4. Perda/otimização: RMSE (`sqrt(mse + 1e-8)` no PyTorch; `reg:squarederror` no XGBoost).
-   Objetivo do Optuna = RMSE (µg/m³) na validação.
-5. Optuna: `TPESampler(seed)` + `MedianPruner`; um SQLite por modelo em `results/optuna/`.
-6. Modelo final reajustado em treino+validação (2011–2023, sem os últimos 7 dias), com as épocas
-   (média das melhores épocas em 5 seeds) ou o nº de árvores obtidos no early stopping; XGBoost,
-   MLP e LSTM com 5 seeds (média ± desvio).
-7. Previsão dos 366 dias de 2024 por modelo (`results/predictions/<modelo>_2024.csv`, combinado em
-   `results/previsoes_2024.csv`) e métricas nos 337 dias com dado da estação (as mesmas para todos):
-   RMSE (principal), MAE, R², MB, NMB, Pearson e POD/FAR/CSI a 15 e 25 µg/m³ →
-   `results/benchmark.csv` (uma linha por modelo e seed). IC 95% do RMSE por bootstrap em blocos de 7 dias.
-   Redes: pesos iniciais próximos de zero (σ buscado no Optuna).
-8. Baselines: reanálise bruta (`rea_pm2_5`), climatologia (±15 dias do dia do ano), regressão
-   linear e Random Forest (extra), todos sob o mesmo protocolo.
-9. Comparação (notebook 08): teste de Diebold–Mariano sobre as perdas de 2024, Holm.
-10. Cortes de interpretação: resíduos por mês e por faixa de concentração.
+1. **Dados:** `data/processed/pm25_congonhas_diario.csv` (reanálise do SISAM para SP + MP2,5 diário de Congonhas),
+   gerado por `python -m src.fetch` a partir de `data/raw`.
+2. **Divisão:** treino 2011–2020, validação 2021–2023, teste 2024 (blocos de tempo, sem embaralhar o corte).
+3. **Entradas:** lag 0 e lag 1 dos 6 poluentes do SISAM (12 candidatas); nunca dias futuros; nenhuma defasagem da estação.
+4. **Seleção:** top-k = 4 por |ρ| de Spearman com o alvo, **só em treino + validação**.
+5. **Escala:** `StandardScaler` ajustado só no treino de cada fold ou conjunto; o alvo fica em µg/m³.
+6. **Perda e parada:** MSE; Adam; early stopping pelo MSE de validação.
+7. **Optuna:** `TPESampler(seed)` + `MedianPruner`, estudo em `results/optuna/mlp_sisam.db` (retomável); objetivo = MSE
+   médio de 6 janelas deslizantes de 3 meses espaçadas em 2021–2023; hiperparâmetros: camadas, largura, taxa de
+   aprendizado, *weight decay*, lote, *dropout*, ativação e σ dos pesos iniciais.
+8. **Validação robusta:** `TimeSeriesSplit(5)` sobre treino + validação, com os melhores hiperparâmetros.
+9. **Treino final:** só no bloco de treino, com early stopping na validação; avaliação única no teste (337 dias com
+   dado da estação); previsão dos 366 dias de 2024.
+10. **Métricas:** MSE, RMSE, MAE, R², viés médio e Pearson; referência sem ML (reanálise bruta); 5 seeds (estabilidade).
+11. **Correlações:** Pearson e Spearman com p ajustado, IC por bootstrap em blocos e VIF (módulo `src/correlation.py`).
 
 ## 6. Estrutura e comandos
 
@@ -228,137 +239,83 @@ trabalho_final/
 ├── CLAUDE.md  README.md  requirements.txt  config.yaml  Makefile  .gitignore
 ├── pytest.ini  ruff.toml
 ├── data/raw (fora do git)  data/processed
-├── notebooks/   # 01 a 08
-├── src/         # config, fetch, run_all, data (leitura, alvo, conjunto processado), features
-│                # (entradas, blocos, sequências), stats, plots, metrics (métricas, bootstrap,
-│                # Diebold–Mariano), baselines, nn (MLP/LSTM), tuning (Optuna), benchmark, utils
-├── tests/       # pytest: entradas, blocos de tempo, métricas, redes, registro de resultados
-└── results/     # benchmark.csv, tabela_resultados.csv, previsoes_2024.csv, predictions/, optuna/,
-                 # best_params/, models/ (fora do git), figures/
+├── notebooks/   # 01, 02 (EDA) · 03 Pearson · 04 Spearman · 05 MLP · 06 ablação das entradas · 02_MLP_SPM_com_lag (base)
+├── src/         # config, fetch, run_all, data, correlation, mlp_sisam (MLP em funções), stats, plots (usados agora);
+│                # features, metrics, baselines, nn, tuning, benchmark, utils (legado do pipeline anterior)
+├── tests/       # pytest: correlações, protocolo, métricas, redes, registro de resultados
+└── results/     # correlacao_*.csv, predictions/, optuna/, figures/, models/ (fora do git)
 ```
 
-Comandos (venv ativa, dentro de `trabalho_final/`): `python -m src.run_all` executa os 8 notebooks em
-ordem (ou só etapas: `python -m src.run_all baselines xgb`; `--list` mostra as etapas); o `make` chama o
-mesmo executor (`make setup`, `eda`, `baselines`, `xgb`, `mlp`, `lstm`, `compare`, `all`), mas não vem
-instalado no Windows. `python -m src.fetch` baixa os dados; `python -m pytest` roda os testes; `ruff check .`
-e `ruff format --check .` na raiz. **A venv precisa estar ativada** (o kernel do Jupyter resolve o `python`
-pelo PATH). Teste rápido sem tocar nos resultados: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta>
-python -m src.run_all xgb`. Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/<modelo>.db`.
+Comandos (venv ativa, dentro de `trabalho_final/`): `python -m src.fetch` baixa os dados e gera o conjunto processado;
+`python -m src.run_all` executa os notebooks 01 a 06 em ordem (ou etapas: `eda`, `corr`, `mlp`, `abl`; `--list`); o `make`
+chama o mesmo executor, mas não vem instalado no Windows. `python -m pytest` roda os testes; `ruff check .` e
+`ruff format --check .` na raiz. **A venv precisa estar ativada** (o kernel do Jupyter resolve o `python` pelo PATH).
+Teste rápido sem tocar nos resultados: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all mlp`.
+Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/mlp_sisam.db`.
 
 ## 7. Status
 
-- [x] 1. Inspeção dos dados, CLAUDE.md, estrutura, config.yaml, requirements.txt, Makefile
-- [x] 2. EDA (`01_eda_sisam`, `02_eda_ground_truth`) — executados sem erros
-- [x] 3. Alinhamento e baselines (`03`, `04`)
-- [x] 4. XGBoost (`05`): 100 trials, 5 seeds
-- [x] 5. MLP (`06`): 100 trials, 5 seeds
-- [x] 6. LSTM (`07`): 60 trials, 5 seeds
-- [x] 7. Comparação final (`08`)
-- [x] Curvas de aprendizado (treino, validação e teste) nos notebooks 05 a 07
-- [x] Verificação de execução em ambiente limpo (testes, lint, CLI do `pm25bench`, pipeline completa)
-- [ ] Revisão dos resultados pelo mestrando; ablação com os outros poluentes; slides e artigo (SBC)
-
-Etapas 3–7 executadas em sequência a pedido do mestrando (2026-11-21); aguardando a revisão.
+- [x] EDA do SISAM e da estação (`01`, `02`)
+- [x] Correlação de Pearson (`03`) e de Spearman (`04`), com incerteza
+- [x] MLP com lag adaptada do base: SISAM → estação, teste 2024 (`05`)
+- [x] Testes (27) e lint passam; pipeline completa reexecutada com resultado idêntico
+- [x] Ablação das entradas, sem o PM10 (`06`; resultados na seção 8 quando a execução terminar)
+- [ ] Revisão pelo mestrando
+- [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI), slides e artigo (SBC)
+- [ ] Commit das mudanças de 2026-11-27 (nada foi commitado ainda)
 
 ## 8. Resultados
 
-Previsão dos 366 dias de 2024 por modelo (`results/predictions/<modelo>_2024.csv`; todos reunidos em
-`results/previsoes_2024.csv`) e métricas nos 337 dias com dado da estação, as mesmas para todos.
-Modelos ajustados em 2011–2023 só com `rea_pm2_5` em *t* e *t*−1 e calendário; redes com pesos
-iniciais próximos de zero. RMSE médio ± desvio entre 5 seeds; IC 95% do RMSE por bootstrap em blocos
-de 7 dias (`results/benchmark.csv`, `results/tabela_resultados.csv`).
+**Correlações:** seção 3.4 (`results/correlacao_*.csv` e `results/figures/03_*`, `04_*`).
 
-| Modelo | RMSE (µg/m³) | IC 95% | RMSE da média das seeds | MAE | R² | MB | r | \|erro\| ≤ 5 |
-|---|---|---|---|---|---|---|---|---|
-| regressão linear | 6,82 | 6,06–7,60 | 6,82 | 5,34 | 0,63 | +2,87 | 0,83 | 57% |
-| XGBoost | 7,03 ± 0,10 | 6,19–7,95 | 7,00 | 5,38 | 0,60 | +2,98 | 0,82 | 58% |
-| Random Forest (extra) | 7,23 ± 0,02 | 6,32–8,25 | 7,23 | 5,47 | 0,58 | +3,06 | 0,81 | 56% |
-| MLP | 7,44 ± 1,29 | 6,45–8,43 | **6,46** | 5,66 | 0,54 | +2,00 | 0,82 | 54% |
-| LSTM | 7,88 ± 1,46 | 7,02–8,83 | 7,30 | 6,17 | 0,49 | +3,49 | 0,81 | 49% |
-| climatologia | 9,76 | 7,27–12,19 | 9,76 | 6,78 | 0,23 | −0,49 | 0,56 | 51% |
-| reanálise bruta | 30,36 | 26,60–34,53 | 30,36 | 24,26 | −6,42 | +24,21 | 0,83 | 12% |
+**MLP com lag (notebook 05), teste 2024, 337 dias com dado da estação:**
 
-RMSE por seed: MLP 6,51–9,67 e LSTM 6,63–10,10 (XGBoost 6,89–7,15).
+| Item | Valor |
+|---|---|
+| Entradas escolhidas (Spearman, top-4) | `PM2.5`, `PM10`, `SO2`, `CO` do SISAM, **mesmo dia** (PM10 é cópia do PM2,5: 3 sinais distintos) |
+| Melhor configuração (Optuna, 40 trials, 20 min) | 1 camada de 32 neurônios, GELU, *dropout* 0,15, taxa 2e-3, lote 128, σ dos pesos 4,5e-4 |
+| `TimeSeriesSplit` (5 folds, treino + validação) | RMSE 5,75 µg/m³, R² 0,51 |
+| **Teste 2024** | **RMSE 6,80**, MAE 4,98, R² 0,63, r 0,80, viés +1,1 µg/m³; 63% dos dias com erro ≤ 5 µg/m³ |
+| Referência sem ML (reanálise bruta) | RMSE 30,36, viés +24,2 µg/m³ |
+| 5 seeds | RMSE 6,79–6,82 (6,81 ± 0,01); conjunto 6,80 |
 
-**Leitura.** (i) Todos os modelos superam a reanálise bruta de forma significativa (Diebold–Mariano,
-p < 0,001 com Holm). (ii) Nenhum modelo de ML se distingue claramente da regressão linear; a LSTM é
-significativamente pior que a regressão linear, o XGBoost e a Random Forest (Holm < 0,01) e a MLP fica
-no limite (Holm 0,05, a favor da regressão linear). (iii) Como **conjunto** (média das 5 seeds), a MLP
-tem o menor RMSE (6,46) e o menor RMSE mensal em 9 de 12 meses entre as quatro principais, mas é uma
-medida descritiva, não testada. (iv) O problema das redes é a **instabilidade entre seeds** (melhor
-época de 3 a 40), não o nível médio. (v) Pesos iniciais próximos de zero não ajudaram: a importância
-do σ é 0,02 (MLP) e 0,04 (LSTM); a versão anterior (inicialização padrão, descartada) deu 6,92 ± 0,24
-e 7,38 ± 0,76, mas a busca também mudou. (vi) O erro se concentra na fumaça: RMSE de 10–11 µg/m³ em
-ago–set, e todos os modelos achatam os picos (viés de −9,0 a −10,9 µg/m³ nos 20 dias com observado
-acima de 40). Detalhes e causas: notebook 08.
+**Leitura.** (i) A rede elimina ≈ 78% do erro da reanálise bruta, em essência corrigindo a escala. (ii) A busca é plana: os 5
+melhores trials empatam, todos com 1 camada; o problema é quase linear. (iii) Estável entre seeds, ao contrário das redes
+maiores do pipeline anterior. (iv) O erro se concentra na fumaça: RMSE de 10,1 (agosto) e 11,9 µg/m³ (setembro), e a
+rede subestima os picos (viés −12,7 µg/m³ nos 20 dias acima de 40). (v) **Não há ganho visível dos outros poluentes**:
+o RMSE (6,80) iguala o da regressão linear só com PM2,5 do pipeline anterior (6,82; IC 95% 6,06–7,60); o experimento não
+isola o efeito (mudaram também o modelo, a busca e o calendário), o que exige uma ablação das entradas.
 
 ## 9. Problemas e pendências
 
-- **Independência da entrada:** versão normal confirmada; a não assimilação de Congonhas pelo CAMS
-  é sustentada por fontes secundárias (seção 3.3, item 12) e deve ser citada na documentação primária
-  (Inness et al., 2019) no artigo.
-- Produto CAMS (EAC4 vs. near-real-time), agregação municipal e definição do "dia" do SISAM: não constam
-  no site e o mestrando decidiu não consultar o INPE; registrar como limitação no artigo.
-- **Hipótese dos slides ("melhor que a estação") precisa ser reformulada:** a estação é o ground truth;
-  o ML pode estar mais perto dela que a reanálise bruta, não "melhor" que ela. O objetivo fala em
-  PM2,5 "no município", mas só há uma estação de tráfego.
-- **Deriva da razão reanálise/observado** (seção 3.3, item 6): superestimativa residual positiva em
-  todos os modelos; discutir (e testar, se houver tempo) uma variável de tendência ou pesos por ano.
-- **Instabilidade das redes entre seeds** (RMSE de 6,5 a 10,1 µg/m³): decidir se o protocolo muda
-  (objetivo do Optuna promediado em várias seeds, taxa de aprendizado menor, conjunto de seeds como modelo
-  final). Qualquer mudança deve ser decidida com a validação, não com o teste. **Diagnóstico das curvas
-  de aprendizado (notebooks 06 e 07):** as curvas de validação oscilam muito entre épocas; o "melhor
-  número de épocas" de cada seed é um extremo do ruído, e a média (15 na MLP) cai num ponto ruim da
-  curva média, cujo mínimo de validação está na época 68. Nos três modelos o teste fica ≈ 1,5–1,7 µg/m³
-  acima da validação com treino ≈ validação: a distância vem da mudança de regime de 2024, não de variância.
-- **Computação científica (15% da nota)**: falta um estudo de desempenho (tempo, memória, paralelização,
-  CSV × Parquet, escalonamento para vários municípios/estações).
+- **PM10 como entrada:** evitado na ablação (notebook 06), por ser cópia do PM2,5. O 05 foi mantido como estava (segue o
+  base e inclui o PM10); o 06 traz o controle com a seleção do 05 e a seleção por Spearman sem PM10.
+- **Ablação (ver seção 8):** ≈ 20 min por conjunto em CPU (6 conjuntos). O estudo Optuna fica em
+  `results/optuna/mlp_sisam_ablacao.db`.
+- **Lags (confirmar):** o padrão é lag 0 e 1 (hoje e ontem). `lags: [1]` no `config.yaml` reproduz o base estrito.
+- **Riscos mantidos do base:** `DataLoader` sem embaralhar (uma MLP não tem sequência) e early stopping sobre a mesma
+  janela usada para medir o erro (otimismo leve na validação e nos folds do `TimeSeriesSplit`).
+- **Hipótese dos slides ("melhor que a estação")** precisa ser reformulada: a estação é o ground truth.
+- **Deriva da razão reanálise/observado** (seção 3.3, item 6) e **subestimativa dos picos** de fumaça: sem solução ainda.
+- **Computação científica (15% da nota):** falta um estudo de desempenho (tempo, memória, paralelização, escalonamento).
 - **FAIR:** faltam `LICENSE`, `CITATION.cff`, DOI e a decisão sobre versionar `data/processed`.
-- **Nota de procedimento (2026-11-21):** o teste de fumaça das redes (3 trials) imprimiu métricas de 2024
-  antes da busca real; nada foi ajustado com base nelas, e a busca real foi executada do zero.
-- **Nota de procedimento (2026-11-22):** as buscas das redes foram refeitas com pesos iniciais próximos de
-  zero depois de já conhecidos os resultados de 2024 da versão anterior. A mudança foi pedida pelo
-  mestrando por razão metodológica (não por desempenho no teste) e nenhum outro item foi ajustado.
-- Os dois EDA usam `min_periods` de metade da janela na média móvel: as pontas da série têm
-  artefato de borda (documentado nos notebooks).
-- **Deslocamento entre blocos:** obs. média 19,6 (treino) → 16,4 (validação) → 19,2 (teste), e
-  reanálise 33,7 → 33,0 → 43,4. Hiperparâmetros escolhidos em 2021–2023 (mais limpo) são
-  avaliados em 2024 (episódio de fumaça): ler o erro por mês.
-- **Nota de procedimento:** a inspeção da etapa 1 olhou estatísticas descritivas de 2024. Nenhuma
-  decisão de modelagem se baseou nelas, mas a EDA (etapa 2) restringe o que orienta decisões ao
-  período treino+validação (2011–2023) e mostra 2024 apenas separado, de forma descritiva.
-- `make` não está instalado no Windows desta máquina.
-- Sem GPU NVIDIA nesta máquina (Radeon RX 460, sem CUDA): LSTM e Optuna em CPU; `n_trials` da
-  LSTM reduzido. Para a GPU NVIDIA, instalar o torch do índice CUDA antes do `requirements.txt`.
+- **Fora do git:** o notebook-base `02_MLP_SPM_com_lag.ipynb` (única cópia), o `.pptx` e o template SBC (duplicado por dentro).
+- **Legado:** `src/` ainda tem os módulos do pipeline anterior; decidir se ficam ou saem.
+- **Nota de procedimento:** o mestrando e o assistente já conheciam os resultados de 2024 do pipeline anterior quando a MLP
+  nova foi desenhada; nenhuma escolha dela (lags, top-k, janelas, busca) usou o teste, que foi avaliado uma vez.
+- `make` não está instalado no Windows desta máquina; sem GPU NVIDIA aqui (Radeon RX 460).
+- A documentação do SISAM não informa produto CAMS, agregação municipal nem definição do "dia"; o mestrando decidiu não
+  consultar o INPE: registrar como limitação no artigo (seção 3.3, itens 10 a 12).
 
 ## 10. Log de alterações
 
-- 2026-11-19 — Etapa 1: inspeção dos dados, criação da estrutura, `config.yaml`,
-  `requirements.txt`, `Makefile`, `src/config.py`, `src/fetch.py` e este arquivo.
-- 2026-11-19 — Etapa 1 (revisão): unidades, fuso e localização confirmados; nova divisão
-  (treino 2010–2020, validação 2021–2023, teste 2024) registrada em `config.yaml` e neste
-  arquivo; constatado que a CETESB não tem alvo em 2010; GPU local identificada (sem CUDA).
-- 2026-11-19 — Entradas redefinidas: só `rea_pm2_5` em *t* e *t*−1 (+ calendário); `config.yaml`
-  (`sisam_features`, `sisam_lags_days`, `lstm_lookback`) e este arquivo atualizados.
-- 2026-11-19 — Etapa 2: `src/data.py`, `src/stats.py`, `src/plots.py`; notebooks
-  `01_eda_sisam` e `02_eda_ground_truth` (período de decisão 2010/2011–2023; 2024 só em apêndice
-  descritivo); decisões provisórias confirmadas pelo mestrando; achados da EDA registrados
-  (seção 3.3, itens 6–9) e decisões de pré-processamento (seção 4).
-- 2026-11-21 — Leitura dos slides e dos critérios de nota (seção 1); verificação da assimilação do
-  CAMS e da documentação do SISAM; achado do deslocamento temporal de ≈ +10 h (seção 3.3, itens
-  10–12); nova lista de pendências. Nenhuma decisão da seção 4 foi alterada ainda.
-- 2026-11-21 — Etapas 3–7: `src/features.py`, `metrics.py`, `baselines.py`, `nn.py`, `tuning.py`,
-  `benchmark.py`, `utils.py`; conjunto processado e `metadata.json`; notebooks 03 a 08 executados
-  (buscas Optuna: 100, 100 e 60 trials); espaço de busca das redes reduzido (seção 4); resultados na
-  seção 8. Reexecução completa dos 8 notebooks verificou a reprodutibilidade.
-- 2026-11-22 — Pedido do mestrando antes do commit: curvas de aprendizado (treino, validação e teste)
-  nos modelos de ML e garantia de que tudo roda. Feito: `src/nn.py` (`track`, `learning_curves`),
-  `src/plots.py` (`learning_curves_figure`), seção 5 dos notebooks 05 a 07; `src/run_all.py`;
-  `tests/` (13 testes); `ruff.toml`; BOM removido de 3 arquivos. Verificado em venv nova a partir do
-  `requirements.txt`: 34 testes do `pm25bench` e 13 do `trabalho_final`, mypy estrito, `ruff check` e
-  `ruff format --check`, `pm25bench run` (sintético e dados reais) e a pipeline completa dos 8 notebooks.
-- 2026-11-22 — Revisão do escopo dos modelos (pedido do mestrando): previsão dos 366 dias de 2024 por
-  modelo, CSV por modelo e combinado, gráfico da série × estação ao final dos notebooks 04 a 07 e
-  painéis no 08; redes com pesos iniciais próximos de zero (`init_near_zero`, σ no Optuna); buscas de MLP e
-  LSTM refeitas do zero (versão anterior descartada); novas métricas no 08 (RMSE da média das seeds,
-  acerto a ±5 µg/m³); resultados da seção 8 substituídos. Reexecução idêntica verificada.
+- 2026-11-19 a 2026-11-22 — Pipeline anterior (só PM2,5): inspeção dos dados, EDA, alinhamento, baselines, XGBoost, MLP, LSTM,
+  comparação; pesos iniciais próximos de zero; previsão de 366 dias; curvas de aprendizado; testes, lint, `run_all`;
+  commit e push (`cc1d4db`).
+- 2026-11-27 — **Mudança de rumo** (mestrando): removidos os notebooks 03 a 08 antigos e seus resultados; textos desatualizados
+  do EDA corrigidos; `src/correlation.py` (+8 testes); notebooks 03 (Pearson) e 04 (Spearman); notebook 05 (MLP adaptada do
+  base) executado (40 trials, teste 2024: RMSE 6,80 µg/m³); `src/fetch.py` passa a gerar o conjunto processado; `run_all`,
+  `Makefile`, `config.yaml` e READMEs atualizados; este arquivo reescrito. Pipeline reexecutada com resultado idêntico.
+- 2026-11-27 (2) — Pedidos do mestrando: removido o gráfico por mês da seção de estabilidade nos notebooks 03 e 04 (fica só por ano);
+  criado `src/mlp_sisam.py` (+ testes) e o notebook `06_mlp_sisam_congonhas_ablação` (ablação das entradas, sem PM10, 05 intacto);
+  etapa `abl` no `run_all` e no `Makefile`.

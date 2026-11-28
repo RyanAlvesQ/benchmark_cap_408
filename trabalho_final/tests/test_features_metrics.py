@@ -101,3 +101,17 @@ def test_climatology_wraps_around_new_year():
     clim = Climatology(window_days=10).fit(dates, np.array([10.0, 20.0, 99.0]))
     pred = clim.predict(pd.to_datetime(["2022-12-31"]))  # perto da virada do ano
     assert pred[0] == pytest.approx(15.0)  # média de 28/12 e 03/01, sem o dia de julho
+
+
+def test_paired_rmse_diff_ci_detects_better_model():
+    from src.metrics import paired_rmse_diff_ci
+
+    rng = np.random.default_rng(0)
+    obs = rng.normal(20, 5, 400)
+    good = obs + rng.normal(0, 1, 400)
+    bad = obs + rng.normal(0, 4, 400)
+    blocks = np.arange(400) // 7
+    diff, lo, hi = paired_rmse_diff_ci(obs, bad, good, blocks, n_boot=300, seed=1)
+    assert lo <= diff <= hi and lo > 0  # A (ruim) − B (bom): positivo e distinguível de zero
+    same, lo0, hi0 = paired_rmse_diff_ci(obs, good, good, blocks, n_boot=100, seed=1)
+    assert same == 0 and lo0 == 0 and hi0 == 0
