@@ -3,7 +3,7 @@
 Trabalho final de CAP-408 (INPE). Estima o MP2,5 diário medido na estação CETESB Congonhas
 (São Paulo-SP) em **2024** a partir das variáveis de reanálise do SISAM para o município (PM2,5, PM10,
 O₃, NO₂, CO e SO₂). A linha de trabalho é **explorar a correlação entre os poluentes** (Pearson e
-Spearman) para escolher as entradas de uma MLP em PyTorch. O protocolo, as decisões e os resultados estão
+Spearman) para escolher as entradas de uma MLP em PyTorch, comparada a um XGBoost sob o mesmo protocolo. O protocolo, as decisões e os resultados estão
 no [CLAUDE.md](CLAUDE.md).
 
 ## Uso
@@ -13,11 +13,11 @@ no [CLAUDE.md](CLAUDE.md).
 cd trabalho_final
 python -m pip install -r requirements.txt   # versões fixadas (instala também o pm25bench, da pasta acima)
 python -m src.fetch                         # baixa os dados (SHA-256 verificado) e gera data/processed
-python -m src.run_all                       # executa os notebooks 01 a 06, em ordem
+python -m src.run_all                       # executa os notebooks 01 a 07, em ordem
 python -m pytest                            # testes
 ```
 
-`python -m src.run_all` aceita etapas (`eda`, `corr`, `mlp`, `abl`), por exemplo `python -m src.run_all corr mlp`;
+`python -m src.run_all` aceita etapas (`eda`, `corr`, `mlp`, `abl`, `xgb`), por exemplo `python -m src.run_all corr mlp`;
 `--list` mostra todas. Com `make` instalado, os alvos `make setup`, `make all` etc. chamam o mesmo executor
 (o Windows não traz o `make`). A venv precisa estar ativada: o kernel do Jupyter resolve o `python` pelo PATH.
 
@@ -35,12 +35,13 @@ todos os caminhos são relativos a esta pasta. Para um teste rápido que não to
 | `04_correlacao_spearman` | o mesmo com Spearman, mais a comparação Pearson × Spearman e o ranking que alimenta a seleção de features |
 | `05_mlp_sisam_congonhas` | MLP com lag adaptada do notebook-base `02_MLP_SPM_com_lag`: entradas do SISAM, alvo a estação, teste 2024 |
 | `06_mlp_sisam_congonhas_ablação` | ablação das entradas da MLP (só PM2,5; + CO e SO₂; + NO₂; + O₃), sem o PM10 (redundante), cada conjunto com a própria busca; diferenças com IC pareado e Diebold–Mariano |
+| `07_xgboost_sisam_congonhas` | XGBoost com o mesmo protocolo da MLP (entradas, divisão, janelas do Optuna, `TimeSeriesSplit`, seeds), comparado à MLP com IC pareado e Diebold–Mariano |
 | `02_MLP_SPM_com_lag` | notebook-base original (RJ), mantido só como referência |
 
 ## Resultados
 
 Correlações em `results/correlacao_*.csv`; previsão do MLP para os 366 dias de 2024 em
-`results/predictions/mlp_sisam_2024.csv` (e as 5 seeds em `mlp_sisam_2024_seeds.csv`); ablação em `results/ablacao_entradas*.csv` e `results/predictions/ablacao_2024.csv`; figuras em
+`results/predictions/mlp_sisam_2024.csv` (e as 5 seeds em `mlp_sisam_2024_seeds.csv`); ablação em `results/ablacao_entradas*.csv` e `results/predictions/ablacao_2024.csv`; XGBoost em `results/predictions/xgb_sisam_2024_seeds.csv` e `results/xgb_sisam_entradas.csv`; figuras em
 `results/figures/`. O resumo e a discussão estão no [CLAUDE.md](CLAUDE.md#8-resultados) e no fim de cada notebook.
 Os resultados da versão anterior (baselines, XGBoost, MLP e LSTM só com PM2,5) foram removidos e podem ser
 recuperados do commit `cc1d4db`.
@@ -58,7 +59,8 @@ optuna-dashboard sqlite:///results/optuna/mlp_sisam.db
 
 ```
 notebooks/   01_eda_sisam · 02_eda_ground_truth · 03_correlacao_pearson · 04_correlacao_spearman
-             05_mlp_sisam_congonhas · 06_mlp_sisam_congonhas_ablação · 02_MLP_SPM_com_lag (referência)
+             05_mlp_sisam_congonhas · 06_mlp_sisam_congonhas_ablação · 07_xgboost_sisam_congonhas
+             02_MLP_SPM_com_lag (referência)
 src/         código compartilhado (dados, correlação, gráficos, run_all) e módulos legados do pipeline anterior
 tests/       pytest: correlações, regras do protocolo, métricas, redes e registro de resultados
 results/     correlacao_*.csv · predictions/ · optuna/ · figures/ · models/ (fora do git)

@@ -207,6 +207,7 @@ Intervalos de 95% por bootstrap em blocos de 7 dias; o nº efetivo de amostras (
 | 2026-11-27 | **Correlações:** valor-p ajustado por nº efetivo de amostras (Bartlett), IC por bootstrap em blocos de 7 dias, VIF; só 2010/2011–2023 | Séries diárias autocorrelacionadas tornam o p ingênuo otimista; 2024 não orienta nenhuma escolha |
 | 2026-11-27 | **MLP, passos do base mantidos:** lags → split → Spearman top-k → arrays → MLP com early stopping (MSE) → janelas deslizantes → Optuna → `TimeSeriesSplit(5)` → treino final no bloco de treino (sem reajuste) → teste; sem calendário; `DataLoader` sem embaralhar | Pedido do mestrando ("siga os passos explícitos do base"); os riscos dos passos mantidos estão no notebook |
 | 2026-11-27 | **Ablação das entradas em arquivo separado** (`06_mlp_sisam_congonhas_ablação`; o 05 não foi alterado) e **sem o PM10**: o PM2,5 é parte do PM10 e na reanálise o PM10 é cópia do PM2,5 (mestrando). Conjuntos: só PM2,5; + CO e SO₂; + NO₂; + O₃; top-4 de Spearman sem PM10; controle = seleção do 05 (com PM10). Cada conjunto com a própria busca Optuna; escolha pela validação, teste só relatado | O 05 segue o base à risca (inclui o PM10); a ablação isola o efeito dos outros poluentes. O controle verifica que o módulo `src/mlp_sisam.py` reproduz o 05 |
+| 2026-11-29 | **XGBoost (notebook 07, pedido do mestrando) com o protocolo da MLP:** mesmas entradas (top-4 de Spearman), divisão, 6 janelas do Optuna, 40 trials, `TimeSeriesSplit(5)`, treino final só no treino com early stopping na validação e 5 seeds; sem escala; espaço de busca no bloco `xgb_sisam`; extra só com PM2,5 | Comparação justa com a MLP do 05; módulo `src/xgb_sisam.py` reaproveita janelas e seleção de folds de `src/mlp_sisam.py` |
 | 2026-11-27 | **Adaptações de custo ao Optuna:** 40 trials (base: 80), 6 folds (base: 12) espaçados em 2021–2023 com janelas de 3 meses (base: 1), até 8 camadas (base: 12), lotes 32–128 (base: 16–64), poda, semente por trial | Série 4× maior que a do base (0,1–1,4 s/época em CPU); janelas de 1 mês dão 12–31 dias e deixam o objetivo ruidoso; os 12 primeiros folds cairiam em 2011–2012 |
 
 **Decisões do pipeline anterior superadas em 2026-11-27** (código legado e resultados no commit `cc1d4db`): só o PM2,5 como
@@ -239,15 +240,15 @@ trabalho_final/
 ├── CLAUDE.md  README.md  requirements.txt  config.yaml  Makefile  .gitignore
 ├── pytest.ini  ruff.toml
 ├── data/raw (fora do git)  data/processed
-├── notebooks/   # 01, 02 (EDA) · 03 Pearson · 04 Spearman · 05 MLP · 06 ablação das entradas · 02_MLP_SPM_com_lag (base)
-├── src/         # config, fetch, run_all, data, correlation, mlp_sisam (MLP em funções), stats, plots (usados agora);
+├── notebooks/   # 01, 02 (EDA) · 03 Pearson · 04 Spearman · 05 MLP · 06 ablação · 07 XGBoost · 02_MLP_SPM_com_lag (base)
+├── src/         # config, fetch, run_all, data, correlation, mlp_sisam (MLP em funções), xgb_sisam, stats, plots (usados agora);
 │                # features, metrics, baselines, nn, tuning, benchmark, utils (legado do pipeline anterior)
 ├── tests/       # pytest: correlações, protocolo, métricas, redes, registro de resultados
 └── results/     # correlacao_*.csv, predictions/, optuna/, figures/, models/ (fora do git)
 ```
 
 Comandos (venv ativa, dentro de `trabalho_final/`): `python -m src.fetch` baixa os dados e gera o conjunto processado;
-`python -m src.run_all` executa os notebooks 01 a 06 em ordem (ou etapas: `eda`, `corr`, `mlp`, `abl`; `--list`); o `make`
+`python -m src.run_all` executa os notebooks 01 a 07 em ordem (ou etapas: `eda`, `corr`, `mlp`, `abl`, `xgb`; `--list`); o `make`
 chama o mesmo executor, mas não vem instalado no Windows. `python -m pytest` roda os testes; `ruff check .` e
 `ruff format --check .` na raiz. **A venv precisa estar ativada** (o kernel do Jupyter resolve o `python` pelo PATH).
 Teste rápido sem tocar nos resultados: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all mlp`.
@@ -258,11 +259,12 @@ Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/mlp_sisam.db`.
 - [x] EDA do SISAM e da estação (`01`, `02`)
 - [x] Correlação de Pearson (`03`) e de Spearman (`04`), com incerteza
 - [x] MLP com lag adaptada do base: SISAM → estação, teste 2024 (`05`)
-- [x] Testes (27) e lint passam; pipeline completa reexecutada com resultado idêntico
+- [x] XGBoost com o protocolo da MLP (`07`), executado (40 trials)
+- [x] Testes (32) e lint passam; pipeline completa reexecutada com resultado idêntico (até o 05)
 - [x] Ablação das entradas, sem o PM10 (`06`; resultados na seção 8 quando a execução terminar)
 - [ ] Revisão pelo mestrando
 - [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI), slides e artigo (SBC)
-- [ ] Commit das mudanças de 2026-11-27 (nada foi commitado ainda)
+- [x] Commit das mudanças de 2026-11-27 (`ae9bb17`) e de 2026-11-29 (XGBoost e revisão dos textos)
 
 ## 8. Resultados
 
@@ -286,12 +288,31 @@ rede subestima os picos (viés −12,7 µg/m³ nos 20 dias acima de 40). (v) **N
 o RMSE (6,80) iguala o da regressão linear só com PM2,5 do pipeline anterior (6,82; IC 95% 6,06–7,60); o experimento não
 isola o efeito (mudaram também o modelo, a busca e o calendário), o que exige uma ablação das entradas.
 
+**XGBoost (notebook 07), mesmo protocolo e mesmas entradas da MLP, teste 2024:**
+
+| Item | Valor |
+|---|---|
+| Melhor configuração (Optuna, 40 trials, 1,6 min) | profundidade 4, taxa 0,26, *subsample* 0,71, colunas 0,92, `min_child_weight` 9; MSE val 25,19 (MLP: 21,38) |
+| `TimeSeriesSplit` | RMSE 6,14 µg/m³, R² 0,43 (MLP: 5,75 e 0,51) |
+| **Teste 2024** | **RMSE 7,45** (média das seeds; 7,49 ± 0,03 por seed), MAE 5,81, R² 0,55, r 0,81, viés +3,5 µg/m³ |
+| XGBoost × MLP | −0,64 µg/m³ (IC95% −1,14 a −0,15; DM p = 0,006): XGBoost pior |
+| Só PM2,5 | RMSE val 5,76 (contra 5,78); teste +0,01 (IC −0,37 a +0,36): sem ganho dos outros poluentes |
+
+**Leitura.** O early stopping para com 8–19 árvores: depois disso a validação piora enquanto o treino melhora (deriva da
+relação reanálise→observado, seção 3.3, item 6). A previsão em degraus fica encolhida para a média do treino: o XGBoost
+não desce abaixo de 12,2 µg/m³ (MLP: 8,3) e perde nos dias limpos (viés +7,4 abaixo de 10 µg/m³). Nos picos é um pouco
+melhor (viés −11,2 contra −13,0 acima de 40), mas os dois saturam em ≈ 45 µg/m³. O problema é quase linear.
+
 ## 9. Problemas e pendências
 
 - **PM10 como entrada:** evitado na ablação (notebook 06), por ser cópia do PM2,5. O 05 foi mantido como estava (segue o
   base e inclui o PM10); o 06 traz o controle com a seleção do 05 e a seleção por Spearman sem PM10.
 - **Ablação (ver seção 8):** ≈ 20 min por conjunto em CPU (6 conjuntos). O estudo Optuna fica em
   `results/optuna/mlp_sisam_ablacao.db`.
+- **Ablação, execução provisória (2 trials por conjunto, todos com a mesma arquitetura 3×32):** a validação escolhe `sem_pm10`
+  (RMSE val 4,91 contra 5,69 de `pm25`), mas no teste 2024 o `pm25` é o melhor (6,80) e nenhum conjunto o supera; o erro extra
+  vem de jul–set (fumaça). Conclusões provisórias escritas no 06; o controle frente ao 05 não foi verificado. Falta a execução
+  completa (40 trials) para levar os números à seção 8.
 - **Lags (confirmar):** o padrão é lag 0 e 1 (hoje e ontem). `lags: [1]` no `config.yaml` reproduz o base estrito.
 - **Riscos mantidos do base:** `DataLoader` sem embaralhar (uma MLP não tem sequência) e early stopping sobre a mesma
   janela usada para medir o erro (otimismo leve na validação e nos folds do `TimeSeriesSplit`).
@@ -319,3 +340,7 @@ isola o efeito (mudaram também o modelo, a busca e o calendário), o que exige 
 - 2026-11-27 (2) — Pedidos do mestrando: removido o gráfico por mês da seção de estabilidade nos notebooks 03 e 04 (fica só por ano);
   criado `src/mlp_sisam.py` (+ testes) e o notebook `06_mlp_sisam_congonhas_ablação` (ablação das entradas, sem PM10, 05 intacto);
   etapa `abl` no `run_all` e no `Makefile`.
+- 2026-11-29 — Conclusões do notebook 06 preenchidas a partir da execução provisória (2 trials); revisar após a execução completa.
+- 2026-11-29 (2) — Pedidos do mestrando: textos e comentários dos notebooks 05 e 06 resumidos (sem mudar código nem saídas);
+  notebook 07 (XGBoost com o protocolo da MLP; teste 2024: RMSE 7,45 contra 6,80 da MLP), `src/xgb_sisam.py` (+5 testes),
+  bloco `xgb_sisam` no `config.yaml`, etapa `xgb` no `run_all` e no `Makefile`; `eval_folds` extraída em `src/mlp_sisam.py`.

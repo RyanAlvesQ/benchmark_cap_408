@@ -2,7 +2,7 @@
 
 Uso (com a venv ativada, dentro de ``trabalho_final/``)::
 
-    python -m src.run_all            # tudo: EDA, correlações e MLP
+    python -m src.run_all            # tudo: EDA, correlações, MLP, ablação e XGBoost
     python -m src.run_all corr mlp
     python -m src.run_all --list
 
@@ -23,6 +23,7 @@ STEPS: dict[str, list[str]] = {
     "corr": ["03_correlacao_pearson", "04_correlacao_spearman"],
     "mlp": ["05_mlp_sisam_congonhas"],
     "abl": ["06_mlp_sisam_congonhas_ablação"],
+    "xgb": ["07_xgboost_sisam_congonhas"],
 }
 
 

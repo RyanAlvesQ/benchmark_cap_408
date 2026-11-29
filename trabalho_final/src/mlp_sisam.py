@@ -1,10 +1,10 @@
-"""MLP com lag (SISAM -> Congonhas) em forma de funções, para a ablação das entradas (notebook 06).
+"""MLP com lag (SISAM -> Congonhas) em funções, para a ablação das entradas (notebook 06).
 
-O notebook 05 mostra o pipeline passo a passo, como o notebook-base. Esta versão em módulo repete
-**os mesmos passos e o mesmo protocolo** (lags, divisão por anos, StandardScaler só no treino, MSE,
-Adam, early stopping, janelas deslizantes, Optuna com semente por trial, pesos iniciais próximos de
-zero), de modo que várias combinações de entradas possam ser comparadas sob regras idênticas. O
-controle do notebook 06 reproduz o resultado do notebook 05, o que verifica a equivalência.
+Repete os passos e o protocolo do notebook 05 (lags, divisão por anos, StandardScaler só no
+treino, MSE, Adam, early stopping, janelas deslizantes, Optuna com semente por trial, pesos iniciais
+próximos de zero) para comparar conjuntos de entradas sob as mesmas regras. O controle do
+notebook 06 verifica a equivalência com o 05. As janelas e a seleção de folds também servem ao
+XGBoost (notebook 07).
 """
 
 from __future__ import annotations
@@ -204,6 +204,19 @@ def sliding_time_splits(
     return splits
 
 
+def eval_folds(
+    splits: list[tuple[np.ndarray, np.ndarray]],
+    dates: pd.Series,
+    val_start: pd.Timestamp,
+    n: int,
+) -> list[int]:
+    """Índices de ``n`` folds espaçados com a janela de validação a partir de ``val_start``."""
+    dates = pd.to_datetime(dates).reset_index(drop=True)
+    in_val = [i for i, (_, v) in enumerate(splits) if dates.iloc[v[0]] >= val_start]
+    pick = np.unique(np.linspace(0, len(in_val) - 1, n).round().astype(int))
+    return [in_val[i] for i in pick]
+
+
 def study_name(tag: str, features: list[str], p: dict[str, Any]) -> str:
     """Nome do estudo Optuna com um hash das entradas e do espaço de busca.
 
@@ -250,9 +263,7 @@ def run_set(
     splits = sliding_time_splits(
         tv["Date"], p["warmup_months"], p["val_window_months"], p["step_months"]
     )
-    in_val = [i for i, (_, v) in enumerate(splits) if tv["Date"].iloc[v[0]] >= b["val"][0]]
-    pick = np.unique(np.linspace(0, len(in_val) - 1, p["n_eval_folds"]).round().astype(int))
-    eval_folds = [in_val[i] for i in pick]
+    folds = eval_folds(splits, tv["Date"], b["val"][0], p["n_eval_folds"])
 
     def objective(trial: optuna.Trial) -> float:
         n_layers = trial.suggest_int("n_layers", 1, p["max_layers"])
@@ -266,7 +277,7 @@ def run_set(
         if p["init_std"]:
             init = trial.suggest_float("init_std", p["init_std"][0], p["init_std"][1], log=True)
         scores = []
-        for step, fold in enumerate(eval_folds):
+        for step, fold in enumerate(folds):
             ti, vi = splits[fold]
             sc = StandardScaler()
             x_tr = sc.fit_transform(x_tv[ti])

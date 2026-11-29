@@ -27,8 +27,9 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         cfg["optuna"]["n_trials"] = dict.fromkeys(
             cfg["optuna"]["n_trials"], int(os.environ["PM_N_TRIALS"])
         )
-        if "mlp_sisam" in cfg:
-            cfg["mlp_sisam"]["n_trials"] = int(os.environ["PM_N_TRIALS"])
+        for block in ("mlp_sisam", "xgb_sisam"):
+            if block in cfg:
+                cfg[block]["n_trials"] = int(os.environ["PM_N_TRIALS"])
     return cfg
 
 

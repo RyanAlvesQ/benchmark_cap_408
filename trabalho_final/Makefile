@@ -8,7 +8,7 @@ RUN     = $(PYTHON) -m src.run_all   # executor dos notebooks (funciona sem `mak
 # Teste rápido sem tocar nos resultados reais (ver src/config.py):
 #   PM_N_TRIALS=3 PM_RESULTS_DIR=/tmp/pm_teste make mlp
 
-.PHONY: setup eda corr mlp abl all test
+.PHONY: setup eda corr mlp abl xgb all test
 
 setup:                       ## instala dependências, baixa os dados (SHA-256 verificado) e gera o conjunto processado
 	$(PYTHON) -m pip install -r requirements.txt
@@ -26,7 +26,10 @@ mlp:                         ## MLP com lag: SISAM -> estação de Congonhas, te
 abl:                         ## ablação das entradas da MLP (06)
 	$(RUN) abl
 
+xgb:                         ## XGBoost com o protocolo da MLP (07)
+	$(RUN) xgb
+
 test:                        ## testes unitários
 	$(PYTHON) -m pytest
 
-all: setup eda corr mlp abl
+all: setup eda corr mlp abl xgb

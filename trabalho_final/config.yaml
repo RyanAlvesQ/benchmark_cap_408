@@ -115,3 +115,15 @@ ablation_sisam:
   spearman_topk: true           # + top-k por Spearman (como no notebook 05), mas sem os poluentes de `exclude`
   control_notebook_05: true     # roda também a seleção do notebook 05 (top-4 por Spearman, com PM10), só para
                                 # verificar que este módulo reproduz o resultado do notebook 05
+
+# Notebook 07: XGBoost com o protocolo da MLP do notebook 05 (lags, top_k, janelas do Optuna, cv_splits e
+# n_seeds vêm do bloco mlp_sisam). Sem escala: árvores não dependem da escala das entradas.
+xgb_sisam:
+  n_trials: 40                  # o mesmo da MLP
+  n_estimators: 3000            # limite; o early stopping na validação escolhe o nº de árvores
+  early_stopping: 50            # rodadas sem melhora no RMSE de validação
+  max_depth: [2, 8]
+  learning_rate: [5.0e-3, 0.3]  # escala log
+  n_jobs: 4
+  extra_sets:                   # extra: mesmo protocolo com outras entradas (lags 0 e 1 de cada poluente)
+    pm25: [PM2.5]               # referência da ablação (notebook 06)
