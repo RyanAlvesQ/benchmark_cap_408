@@ -1,0 +1,137 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,booktabs}
+
+% atalhos de notação (unidade e poluentes)
+\newcommand{\ugm}{$\mu$g/m$^3$}
+\newcommand{\mpf}{MP$_{2,5}$}
+\newcommand{\mpg}{MP$_{10}$}
+
+\sloppy
+
+\title{Estimativa do \mpf{} em Congonhas a partir da reanálise do SISAM com redes neurais}
+
+\author{Ryan Alves\inst{1,2}}
+
+\address{Programa de Pós-Graduação em Computação Aplicada (CAP)\\
+  Instituto Nacional de Pesquisas Espaciais (INPE) -- São José dos Campos -- SP -- Brasil
+\nextinstitute
+  Programa Queimadas -- INPE -- São José dos Campos -- SP -- Brasil
+  \email{ryan.quadros@inpe.br}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  Air quality monitoring systems such as SISAM, which cover municipal areas, are based on CAMS reanalysis data.
+  This paper measures the correlation among the pollutants of the SISAM reanalysis for S\~ao Paulo (Pearson and Spearman, with block-bootstrap intervals) and uses a multilayer perceptron (MLP) to estimate the daily PM2.5 of the Congonhas station in 2024, the year of the S\~ao Paulo fire season. PM10 is not an input: in the reanalysis it is a copy of PM2.5. The MLP is compared with the raw reanalysis, a linear regression and XGBoost, under the same temporal protocol and with 2024 never used to fit or select anything. The MLP removes most of the reanalysis error and outperforms XGBoost, but its advantage over the linear regression is not statistically clear. The remaining error concentrates in the months when fires and smoke increased, August and September.
+\end{abstract}
+
+\begin{resumo}
+  Sistemas de monitoramento da qualidade do ar como o SISAM, que cobrem áreas municipais, baseiam-se em dados de reanálises do CAMS. Este artigo mede a correlação entre os poluentes da reanálise do SISAM para São Paulo (Pearson e Spearman, com intervalos por \textit{bootstrap} em blocos) e usa um perceptron multicamadas (MLP) para estimar o \mpf{} diário da estação de Congonhas em 2024, ano da temporada de queimadas em São Paulo. O \mpg{} não é entrada: na reanálise é cópia do \mpf{}. A MLP é comparada com a reanálise bruta, com uma regressão linear e com o XGBoost, sob o mesmo protocolo temporal e sem que 2024 participe de qualquer ajuste ou escolha. A MLP remove a maior parte do erro da reanálise e supera o XGBoost, mas sua vantagem sobre a regressão linear não é estatisticamente clara. O erro restante se concentra nos meses em que houve aumento de queimadas e fumaça, agosto e setembro.
+\end{resumo}
+
+\section{Introdução}
+
+A exposição à poluição do ar, em particular ao material particulado fino (\mpf), ao ozônio (O$_3$), ao dióxido de nitrogênio (NO$_2$), ao dióxido de enxofre (SO$_2$) e ao monóxido de carbono (CO), causa milhões de mortes prematuras no mundo e doenças respiratórias e cardiovasculares \cite{who2021}. No Brasil, o risco é agravado por queimadas recorrentes, que degradam o ar por semanas, longe do fogo. A temporada de fogo de 2024 em São Paulo está associada a mais internações e custos hospitalares \cite{moreira2025}, e o \mpf{} de incêndios florestais, a maior mortalidade de curto prazo \cite{ye2022} e a internações mais longas \cite{ju2026}.
+
+\par Como as estações são escassas, o monitoramento municipal depende de modelos atmosféricos globais. O Sistema de Informações Ambientais Integrado à Saúde (SISAM), do INPE, fornece por município séries diárias de poluentes derivadas do CAMS (\textit{Copernicus Atmosphere Monitoring Service}) \cite{inpe2026,inness2019}. Com grade de cerca de 80~km, superestimam o \mpf{} em São Paulo: a média da reanálise é 1,8 vez a da estação de Congonhas.
+
+\par Este artigo (i) quantifica a correlação entre os poluentes da reanálise do SISAM para São Paulo (Pearson, Spearman e \textit{bootstrap} em blocos); (ii) usa essa análise para escolher as entradas de uma rede perceptron multicamadas (MLP) que estima o \mpf{} diário da estação da CETESB em Congonhas em 2024; e (iii) compara a MLP com a regressão linear e com o XGBoost, sob o mesmo protocolo. O \mpg{} fica na análise de correlação, mas não é entrada: o \mpf{} é parte do \mpg{} e, na reanálise, o \mpg{} é praticamente cópia do \mpf{}, de modo que as duas entradas seriam redundantes. O teste é 2024, com a fumaça de agosto e setembro (a estação chegou a cerca de 65~\ugm{} em média diária).
+
+\section{Metodologia}
+
+\subsection{Dados}
+
+A \textbf{entrada} é a reanálise do CAMS distribuída pelo SISAM \cite{inpe2026} (versão normal, não calibrada) para o município de São Paulo: uma linha por dia de 2010 a 2024 (5.479 dias, sem lacunas) com \mpf, \mpg, O$_3$, NO$_2$, CO e SO$_2$, no dia local (UTC$-$3). A grade original tem $0{,}75^\circ$ e passo de 3~h. O \textbf{alvo} é o \mpf{} horário da estação 73 (Congonhas, de tráfego) da CETESB \cite{cetesb2026}, de 2011 a 2024. A média diária exige 18 de 24 horas válidas; os demais dias (8,0\%) são descartados, sem imputação.
+
+\par A divisão é em blocos contínuos: treino de 2011 a 2020 (3.362 dias com alvo), validação de 2021 a 2023 (1.004) e teste em 2024 (337 dias com dado, de 366). O ano de 2024 não participa de normalização, seleção de variáveis, busca de hiperparâmetros nem de parada antecipada.
+
+\subsection{Correlação entre poluentes}
+
+A associação, por Pearson e Spearman, é medida entre os poluentes (2010--2023) e com a estação (2011--2023). Como dias vizinhos são autocorrelacionados, os intervalos de 95\% vêm de \textit{bootstrap} em blocos de 7 dias \cite{kunsch1989}, o valor-$p$ é ajustado pelo número efetivo de amostras \cite{bartlett1935} (1.400 a 1.900 dos 4.366 dias com alvo) e a redundância, pelo fator de inflação da variância (VIF).
+
+\subsection{MLP e proteção contra vazamento}
+
+As candidatas são os poluentes do SISAM com defasagens de 0 e 1 dia, sem o \mpg{} (10); nunca entram dias futuros nem defasagens do alvo. As quatro de maior $|\rho|$ de Spearman com a estação, calculado só em 2011--2023, são as entradas. A padronização (\textit{StandardScaler}, \cite{pedregosa2011}) é ajustada apenas no treino de cada janela ou bloco; o alvo fica em \ugm.
+
+\par A rede (PyTorch \cite{paszke2019}) tem camadas ocultas iguais, \textit{dropout} e pesos iniciais próximos de zero, $\mathcal{N}(0,\sigma^2)$, e é treinada com erro quadrático médio, Adam \cite{kingma2015} e parada antecipada na validação. Os hiperparâmetros (1 a 8 camadas, 32 a 256 neurônios, taxa, decaimento, lote, \textit{dropout}, ativação e $\sigma$) são buscados com Optuna \cite{akiba2019} (TPE e poda pela mediana, 40 \textit{trials}), minimizando o MSE médio de seis janelas deslizantes de três meses em 2021--2023, cujo treino é sempre o passado acumulado. Cinco dobras de \textit{TimeSeriesSplit} conferem a escolha. O modelo final é treinado em 2011--2020, com parada antecipada em 2021--2023, em cinco sementes (42 a 46), e prevê os 366 dias de 2024. O treino roda em CPU, com semente 42 reprodutível. Um teste automatizado que troca as entradas e o alvo de 2024 por números aleatórios confirma que hiperparâmetros, erro de validação e melhor época não mudam.
+
+\subsection{Modelos de comparação e avaliação}
+
+As comparações são a regressão linear (2011--2020), com as quatro entradas e só com o \mpf{}, e o XGBoost \cite{chen2016} com as mesmas entradas, divisão, busca (Optuna, 40 \textit{trials}, mesmas janelas) e cinco sementes da MLP. A reanálise bruta serve só de referência de erro.
+
+\par As métricas são RMSE (principal), MAE, $R^2$, viés médio e $r$ de Pearson. O intervalo de 95\% do RMSE vem de \textit{bootstrap} em blocos de 7 dias, e as diferenças entre modelos são pareadas nos mesmos blocos, com o teste de Diebold--Mariano \cite{diebold1995} (7 defasagens).
+
+\section{Resultados}
+
+\subsection{Correlação entre poluentes}
+
+A Figura~\ref{fig:corr} mostra os mapas de Spearman do mesmo dia e do dia anterior. O \mpg{} é cópia do \mpf{} ($\rho = r = 1{,}000$; VIF $\approx$ 2.800). CO, SO$_2$ e NO$_2$ acompanham o \mpf{} (Spearman 0,951, 0,936 e 0,906; Pearson 0,963, 0,893 e 0,845), e mesmo sem o \mpg{} o VIF do \mpf{} é 20,7: parte da correlação é estrutural, pois os poluentes saem do mesmo modelo. O O$_3$ é o único independente ($\rho = -0{,}039$ com o \mpf; $p$ ajustado de 0,10).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figuras/paper_heatmaps_spearman.png}
+\caption{Correlação de Spearman (2011--2023) entre a estação de Congonhas e a reanálise do SISAM: (a) mesmo dia (lag 0) e (b) dia anterior (lag 1). *O \mpg{} entra só na análise; não é entrada dos modelos.}
+\label{fig:corr}
+\end{figure}
+
+\par Com a estação, o mesmo dia correlaciona bem mais que o dia anterior (0,58 a 0,64 contra 0,33 a 0,40). Os intervalos de \mpf{} (0,638; 0,608--0,665), SO$_2$ (0,624), CO (0,606) e NO$_2$ (0,576) do mesmo dia se sobrepõem: não há ranking estatisticamente claro entre eles. O critério de $|\rho|$ seleciona esses quatro (lag 0) como entradas, com VIF de 21,1 para o \mpf{} e 15,4 para o CO.
+
+\subsection{MLP em 2024}
+
+A busca escolheu 4 camadas de 32 neurônios, ativação GELU, \textit{dropout} de 0,19, lote de 128 e taxa de 2,2$\times 10^{-3}$. O \textit{TimeSeriesSplit} dá RMSE médio de 5,81~\ugm{} ($R^2$ de 0,50). A Tabela~\ref{tab:modelos} mostra o teste de 2024. Os três removem a maior parte do erro da reanálise bruta (RMSE de 30,4~\ugm{}, IC 95\% de 26,6 a 34,5; viés de $+24{,}2$), em essência corrigindo a escala. A MLP tem o menor RMSE (6,82~\ugm), o menor viés e o maior $R^2$, mas a diferença para a regressão linear não é estatisticamente clara: $+0{,}36$~\ugm{} para a regressão só com \mpf{} (IC 95\% $-0{,}44$ a $+1{,}07$; $p = 0{,}36$) e $+0{,}54$ para a de quatro entradas ($-0{,}13$ a $+1{,}15$; $p = 0{,}095$). O XGBoost (profundidade 5, taxa de 0,064; \textit{TimeSeriesSplit} com RMSE de 6,09 e $R^2$ de 0,44) é pior que a MLP em $0{,}91$~\ugm{} (0,30 a 1,52; $p = 0{,}001$). As cinco sementes da MLP variam pouco (RMSE de 6,83 a 6,85).
+
+\begin{table}[!htb]
+\centering
+\caption{Desempenho no teste de 2024 (337 dias com dado da estação; \ugm). IC: intervalo de 95\% do RMSE por \textit{bootstrap} em blocos de 7 dias. $\Delta$: RMSE do modelo menos o da MLP, com IC pareado.}
+\label{tab:modelos}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+Modelo & RMSE (IC 95\%) & MAE & $R^2$ & Viés & $r$ & $\Delta$ (IC 95\%) \\
+\midrule
+Regressão linear, \mpf & 7,18 (6,47--7,97) & 5,73 & 0,58 & $+3{,}47$ & 0,83 & 0,36 ($-$0,44 a 1,07) \\
+Regressão linear, 4 ent. & 7,36 (6,57--8,23) & 5,87 & 0,56 & $+3{,}49$ & 0,82 & 0,54 ($-$0,13 a 1,15) \\
+XGBoost, 4 ent.       & 7,73 (6,75--8,84) & 5,99 & 0,52 & $+3{,}53$ & 0,79 & 0,91 (0,30 a 1,52) \\
+MLP, 4 ent.           & 6,82 (5,60--8,10) & 5,05 & 0,62 & $+1{,}28$ & 0,81 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\par O erro se concentra na fumaça (Figura~\ref{fig:serie}): o RMSE mensal da MLP é de 3,2 a 7,3~\ugm{} de fevereiro a julho e sobe a 10,0 em agosto e a 13,0 em setembro. Nos 20 dias acima de 40~\ugm, o viés é de $-14{,}1$: a rede subestima os picos, e sua previsão máxima (45,5) fica longe do máximo observado (64,9). O XGBoost (Figura~\ref{fig:serie_xgb}) tem o mesmo problema e satura em 43~\ugm, com patamares quase constantes em torno de 38 a 41~\ugm{} na fumaça, característicos de modelos de árvores, que não extrapolam além do intervalo visto no treino; também erra mais nos dias limpos (viés de $+7{,}2$ abaixo de 10~\ugm, contra $+5{,}9$ da MLP).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figuras/paper_serie_2024.png}
+\caption{Série diária de \mpf{} em 2024: estação de Congonhas e MLP (média das cinco sementes; faixa = mínimo e máximo entre sementes). A faixa cinza marca agosto e setembro.}
+\label{fig:serie}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figuras/paper_serie_2024_xgb.png}
+\caption{Série diária de \mpf{} em 2024: estação de Congonhas e XGBoost (média das cinco sementes; faixa = mínimo e máximo entre sementes). A faixa cinza marca agosto e setembro.}
+\label{fig:serie_xgb}
+\end{figure}
+
+\section{Conclusões}
+
+A reanálise do SISAM, usada diretamente, superestima o \mpf{} de Congonhas em 2024 em mais de 24~\ugm. Uma MLP alimentada por \mpf, SO$_2$, CO e NO$_2$ do mesmo dia reduz o RMSE de 30,4 para 6,8~\ugm, com o menor viés entre os modelos, mas o ganho sobre a regressão linear (7,2 a 7,4~\ugm) não é estatisticamente claro, e o XGBoost é pior que a MLP. Os poluentes da reanálise são muito colineares e o \mpg{} é cópia do \mpf{}, o que justifica excluí-lo das entradas. O resultado da MLP também depende da busca de hiperparâmetros: uma segunda busca independente, com as mesmas entradas, deu RMSE de 7,06 (e não 6,82).
+
+\par Os limites são: um único ano de teste, atípico, com picos subestimados; um modelo treinado só em 2011--2020, enquanto a razão reanálise/estação cresce com os anos, o que pode explicar parte do viés positivo; e uma estação de tráfego contra um produto municipal, cuja agregação e cujo ``dia'' o SISAM não documenta (o dia parece deslocado cerca de 10~h). O autor já conhecia resultados de 2024 de versões anteriores, embora nenhuma escolha tenha usado o teste. Trabalhos futuros: treinar com 2011--2023, usar mais estações e anos de teste e incluir meteorologia e calendário.
+
+\section*{Agradecimentos}
+O autor agradece ao INPE e ao Programa Queimadas pelo apoio. % TODO: confirmar agência de fomento (ex.: CAPES, Código de Financiamento 001)
+
+\bibliographystyle{sbc}
+\bibliography{sbc-template}
+
+\end{document}

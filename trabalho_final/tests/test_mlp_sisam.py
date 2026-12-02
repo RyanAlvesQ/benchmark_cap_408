@@ -8,6 +8,8 @@ import torch
 from src.config import PROJECT_ROOT, load_config
 from src.mlp_sisam import (
     MLP,
+    check_inputs,
+    excluded_inputs,
     feature_names,
     load_frame,
     run_set,
@@ -47,6 +49,24 @@ def test_sliding_splits_validation_is_always_after_training():
         assert dates.iloc[tr].max() < dates.iloc[va].min()
 
 
+def test_pm10_is_never_an_input():
+    cfg = load_config()
+    assert "PM10" in excluded_inputs(cfg)
+    check_inputs(cfg, feature_names(["PM2.5", "CO", "SO2", "NO2", "O3"], [0, 1]))  # não levanta
+    with pytest.raises(ValueError, match="PM10"):
+        check_inputs(cfg, ["PM2.5_sisam_lag0", "PM10_sisam_lag0"])
+    with pytest.raises(ValueError, match="PM10"):
+        run_set(cfg, pd.DataFrame(), ["PM10_sisam_lag1"], "teste")
+
+
+@needs_data
+def test_default_ranking_has_no_pm10_but_correlation_analysis_keeps_it():
+    cfg = load_config()
+    df = load_frame(cfg)
+    assert not any(c.startswith("PM10") for c in spearman_ranking(cfg, df).index)
+    assert any(c.startswith("PM10") for c in spearman_ranking(cfg, df, []).index)  # análise de correlação
+
+
 @needs_data
 def test_ranking_excludes_pollutants_and_never_uses_2024():
     cfg = load_config()
@@ -70,3 +90,30 @@ def test_run_set_smoke(tmp_path):
     )
     assert res["preds_2024"].shape == (366, 2) and np.isfinite(res["preds_2024"]).all()
     assert len(res["seeds"]) == 2 and (res["seeds"]["RMSE teste"] > 0).all()
+
+
+@needs_data
+def test_2024_never_influences_the_fit(tmp_path):
+    """Teste de mutação: trocar entradas e alvo de 2024 por lixo não muda busca, validação nem melhor época."""
+    base = load_config()
+    base["mlp_sisam"].update(
+        n_trials=3, n_eval_folds=2, n_seeds=1, tune_epochs=4, tune_patience=2, final_epochs=6, final_patience=3
+    )
+    feats = feature_names(["PM2.5", "CO"], base["mlp_sisam"]["lags"])
+    df = load_frame(base)
+    bad = df.copy()
+    m24 = bad["Date"].dt.year == 2024
+    rng = np.random.default_rng(0)
+    for col in [*feats, "PM2.5_estacao"]:
+        bad.loc[m24, col] = rng.uniform(0, 500, int(m24.sum()))
+    out = {}
+    for name, frame in (("a", df), ("b", bad)):
+        cfg = load_config()
+        cfg["mlp_sisam"] = dict(base["mlp_sisam"])
+        cfg["paths"]["results"] = str(tmp_path / name)  # estudos Optuna separados
+        out[name] = run_set(cfg, frame, feats, "mut", log=lambda s: None)
+    a, b = out["a"], out["b"]
+    assert a["best_params"] == b["best_params"] and a["optuna_mse_val"] == b["optuna_mse_val"]
+    assert (a["seeds"]["RMSE val"] == b["seeds"]["RMSE val"]).all()
+    assert (a["seeds"]["melhor época"] == b["seeds"]["melhor época"]).all()
+    assert not np.allclose(a["seeds"]["RMSE teste"], b["seeds"]["RMSE teste"])  # só o teste muda

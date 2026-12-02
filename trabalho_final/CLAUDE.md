@@ -17,7 +17,8 @@ incerteza? (ii) Uma MLP alimentada por poluentes escolhidos por Spearman reprodu
 estação muito melhor que a reanálise bruta? (iii) Os outros poluentes ajudam além do PM2,5?
 
 **Entradas.** Variáveis de reanálise do SISAM com lags 0 e 1 (hoje e ontem; **nunca dias futuros**),
-escolhidas por |ρ| de Spearman no período treino + validação (top-4). **Nenhuma defasagem da estação entra.**
+escolhidas por |ρ| de Spearman no período treino + validação (top-4), **sem o PM10** (o PM2,5 é parte do PM10 e a reanálise traz o
+PM10 como cópia do PM2,5: entrada redundante; ele segue nas análises de correlação). **Nenhuma defasagem da estação entra.**
 O modelo é uma adaptação do notebook-base `02_MLP_SPM_com_lag` (MLP para o PM2,5 do RJ); os passos dele foram mantidos.
 
 **Histórico.** Até 2026-11-22 o projeto estimava a estação só com o PM2,5 da reanálise (baselines, XGBoost,
@@ -184,7 +185,7 @@ Intervalos de 95% por bootstrap em blocos de 7 dias; o nº efetivo de amostras (
 - **Com a estação (2011–2023):** o **mesmo dia** (lag 0) correlaciona bem mais que o dia anterior (lag 1). Spearman:
   PM2,5 0,638, PM10 0,634, SO₂ 0,624, CO 0,606, NO₂ 0,576 (lag 0) contra 0,33–0,40 (lag 1) e O₃ ≈ 0,22.
   Os intervalos das cinco do mesmo dia se sobrepõem: sem ranking estatisticamente claro entre elas.
-- **O critério do notebook-base** (top-4 por |ρ|) escolhe PM2,5, PM10, SO₂ e CO do mesmo dia: com o PM10
+- **O critério do notebook-base** (top-4 por |ρ|, sem excluir nada) escolheria PM2,5, PM10, SO₂ e CO do mesmo dia: com o PM10
   duplicado, são **3 sinais distintos**, e o NO₂ (menos redundante) fica de fora.
 
 ## 4. Decisões metodológicas
@@ -208,6 +209,7 @@ Intervalos de 95% por bootstrap em blocos de 7 dias; o nº efetivo de amostras (
 | 2026-11-27 | **MLP, passos do base mantidos:** lags → split → Spearman top-k → arrays → MLP com early stopping (MSE) → janelas deslizantes → Optuna → `TimeSeriesSplit(5)` → treino final no bloco de treino (sem reajuste) → teste; sem calendário; `DataLoader` sem embaralhar | Pedido do mestrando ("siga os passos explícitos do base"); os riscos dos passos mantidos estão no notebook |
 | 2026-11-27 | **Ablação das entradas em arquivo separado** (`06_mlp_sisam_congonhas_ablação`; o 05 não foi alterado) e **sem o PM10**: o PM2,5 é parte do PM10 e na reanálise o PM10 é cópia do PM2,5 (mestrando). Conjuntos: só PM2,5; + CO e SO₂; + NO₂; + O₃; top-4 de Spearman sem PM10; controle = seleção do 05 (com PM10). Cada conjunto com a própria busca Optuna; escolha pela validação, teste só relatado | O 05 segue o base à risca (inclui o PM10); a ablação isola o efeito dos outros poluentes. O controle verifica que o módulo `src/mlp_sisam.py` reproduz o 05 |
 | 2026-11-29 | **XGBoost (notebook 07, pedido do mestrando) com o protocolo da MLP:** mesmas entradas (top-4 de Spearman), divisão, 6 janelas do Optuna, 40 trials, `TimeSeriesSplit(5)`, treino final só no treino com early stopping na validação e 5 seeds; sem escala; espaço de busca no bloco `xgb_sisam`; extra só com PM2,5 | Comparação justa com a MLP do 05; módulo `src/xgb_sisam.py` reaproveita janelas e seleção de folds de `src/mlp_sisam.py` |
+| 2026-12-02 | **PM10 nunca é entrada** (mestrando), em nenhum modelo (MLP 05, ablação 06, XGBoost 07); **a correlação com o PM10 fica nas análises** (notebooks 03 e 04, tabela e mapa de calor do 05) | O PM2,5 é parte do PM10 e, na reanálise, o PM10 é cópia do PM2,5 (r = 1,00; VIF ≈ 2.800): como entrada seria redundante e daria o mesmo sinal duas vezes. Implementado em `mlp_sisam.exclude_inputs`, com `check_inputs` (erro se um poluente excluído voltar às entradas) e teste unitário; o estudo Optuna do 05 passou a ter nome com *hash* das entradas (antes era fixo, e trocar as entradas reaproveitaria o estudo antigo) |
 | 2026-11-27 | **Adaptações de custo ao Optuna:** 40 trials (base: 80), 6 folds (base: 12) espaçados em 2021–2023 com janelas de 3 meses (base: 1), até 8 camadas (base: 12), lotes 32–128 (base: 16–64), poda, semente por trial | Série 4× maior que a do base (0,1–1,4 s/época em CPU); janelas de 1 mês dão 12–31 dias e deixam o objetivo ruidoso; os 12 primeiros folds cairiam em 2011–2012 |
 
 **Decisões do pipeline anterior superadas em 2026-11-27** (código legado e resultados no commit `cc1d4db`): só o PM2,5 como
@@ -220,7 +222,9 @@ Forest; reajuste final em treino + validação; `gap_days = 7`; Diebold–Marian
 1. **Dados:** `data/processed/pm25_congonhas_diario.csv` (reanálise do SISAM para SP + MP2,5 diário de Congonhas),
    gerado por `python -m src.fetch` a partir de `data/raw`.
 2. **Divisão:** treino 2011–2020, validação 2021–2023, teste 2024 (blocos de tempo, sem embaralhar o corte).
-3. **Entradas:** lag 0 e lag 1 dos 6 poluentes do SISAM (12 candidatas); nunca dias futuros; nenhuma defasagem da estação.
+3. **Entradas:** lag 0 e lag 1 dos poluentes do SISAM **exceto o PM10** (10 candidatas; `mlp_sisam.exclude_inputs` no `config.yaml`,
+   verificado por `check_inputs` em todos os modelos); nunca dias futuros; nenhuma defasagem da estação. O PM10 só entra nas
+   análises de correlação (notebooks 03 e 04 e tabela/mapa de calor do 05).
 4. **Seleção:** top-k = 4 por |ρ| de Spearman com o alvo, **só em treino + validação**.
 5. **Escala:** `StandardScaler` ajustado só no treino de cada fold ou conjunto; o alvo fica em µg/m³.
 6. **Perda e parada:** MSE; Adam; early stopping pelo MSE de validação.
@@ -261,58 +265,90 @@ Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/mlp_sisam.db`.
 - [x] MLP com lag adaptada do base: SISAM → estação, teste 2024 (`05`)
 - [x] XGBoost com o protocolo da MLP (`07`), executado (40 trials)
 - [x] Testes (32) e lint passam; pipeline completa reexecutada com resultado idêntico (até o 05)
-- [x] Ablação das entradas, sem o PM10 (`06`; resultados na seção 8 quando a execução terminar)
+- [x] Ablação das entradas, sem o PM10 (`06`; execução completa de 2026-12-02, resultados na seção 8)
 - [ ] Revisão pelo mestrando
-- [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI), slides e artigo (SBC)
+- [x] Rascunho do artigo (SBC, 6 páginas, autor único) em `modelosparapublicaodeartigos/` (revisão pelo mestrando pendente)
+- [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI) e slides
 - [x] Commit das mudanças de 2026-11-27 (`ae9bb17`) e de 2026-11-29 (XGBoost e revisão dos textos)
 
 ## 8. Resultados
 
 **Correlações:** seção 3.4 (`results/correlacao_*.csv` e `results/figures/03_*`, `04_*`).
 
-**MLP com lag (notebook 05), teste 2024, 337 dias com dado da estação:**
+**MLP com lag (notebook 05), sem o PM10, teste 2024, 337 dias com dado da estação** (execução de 2026-12-02, CPU, 1 thread, seed 42):
 
 | Item | Valor |
 |---|---|
-| Entradas escolhidas (Spearman, top-4) | `PM2.5`, `PM10`, `SO2`, `CO` do SISAM, **mesmo dia** (PM10 é cópia do PM2,5: 3 sinais distintos) |
-| Melhor configuração (Optuna, 40 trials, 20 min) | 1 camada de 32 neurônios, GELU, *dropout* 0,15, taxa 2e-3, lote 128, σ dos pesos 4,5e-4 |
-| `TimeSeriesSplit` (5 folds, treino + validação) | RMSE 5,75 µg/m³, R² 0,51 |
-| **Teste 2024** | **RMSE 6,80**, MAE 4,98, R² 0,63, r 0,80, viés +1,1 µg/m³; 63% dos dias com erro ≤ 5 µg/m³ |
+| Entradas (Spearman, top-4 sem o PM10) | `PM2.5`, `SO2`, `CO`, `NO2` do SISAM, **mesmo dia** (VIF 21,1, 6,2, 15,4 e 4,3) |
+| Melhor configuração (Optuna, 39 trials completos, 15 min) | 4 camadas de 32 neurônios, GELU, *dropout* 0,19, taxa 2,2e-3, decaimento 8,4e-4, lote 128, σ 2,6e-4; MSE val 21,56 |
+| `TimeSeriesSplit` (5 folds) | RMSE 5,81 µg/m³, R² 0,50 (6,48 → 5,06 entre o 1º e o 5º fold) |
+| **Teste 2024** | **RMSE 6,84** (seed 42; **6,82** na média das 5 seeds, IC95% 5,60–8,10), MAE 5,07, R² 0,62, viés +1,2 µg/m³ |
 | Referência sem ML (reanálise bruta) | RMSE 30,36, viés +24,2 µg/m³ |
-| 5 seeds | RMSE 6,79–6,82 (6,81 ± 0,01); conjunto 6,80 |
+| 5 seeds | RMSE 6,83–6,85 |
 
-**Leitura.** (i) A rede elimina ≈ 78% do erro da reanálise bruta, em essência corrigindo a escala. (ii) A busca é plana: os 5
-melhores trials empatam, todos com 1 camada; o problema é quase linear. (iii) Estável entre seeds, ao contrário das redes
-maiores do pipeline anterior. (iv) O erro se concentra na fumaça: RMSE de 10,1 (agosto) e 11,9 µg/m³ (setembro), e a
-rede subestima os picos (viés −12,7 µg/m³ nos 20 dias acima de 40). (v) **Não há ganho visível dos outros poluentes**:
-o RMSE (6,80) iguala o da regressão linear só com PM2,5 do pipeline anterior (6,82; IC 95% 6,06–7,60); o experimento não
-isola o efeito (mudaram também o modelo, a busca e o calendário), o que exige uma ablação das entradas.
+**Referência linear (05, seção 13; `results/mlp_vs_linear_2024.csv`, `predictions/baselines_2024.csv`):** regressão linear só com
+PM2,5 (lags 0 e 1) RMSE **7,18** (IC95% 6,47–7,97) e com as 4 entradas **7,36** (6,57–8,23), ambas treinadas em 2011–2020. A MLP
+(6,82) é melhor em +0,36 e +0,54 µg/m³, mas o IC pareado contém o zero (−0,44 a +1,07 e −0,13 a +1,15; Diebold–Mariano p = 0,36 e
+0,095): **a MLP não supera a regressão linear de forma estatisticamente clara**. O viés da linear é +3,5 contra +1,3 da MLP.
+
+**Leitura.** (i) A rede elimina ≈ 78% do erro da reanálise bruta, em essência corrigindo a escala (a linear também). (ii) A busca é plana:
+os 5 melhores trials empatam (3 a 5 camadas de 32); com 6 ou 7 camadas o MSE sobe muito. (iii) A validação satura em ~3 épocas; a "melhor
+época" (5, 13, 5, 19, 5 nas seeds) é um ponto de platô. (iv) O erro se concentra na fumaça: RMSE mensal de 3,2 a 7,3 de fev. a jul. e 10,0
+(ago.) e 13,0 (set.); viés −14,1 nos 20 dias acima de 40 µg/m³. (v) O trial 0 do estudo foi interrompido (consta FAIL); a busca pode ter
+rodado em GPU (execução do mestrando, sem `CUDA_VISIBLE_DEVICES`), o que não é reprodutível; o treino final em CPU, sim. Naquela
+execução o RMSE da seed 42 foi 6,92 (contra 6,84 em CPU): diferença de variação de treino, não de protocolo.
 
 **XGBoost (notebook 07), mesmo protocolo e mesmas entradas da MLP, teste 2024:**
 
 | Item | Valor |
 |---|---|
-| Melhor configuração (Optuna, 40 trials, 1,6 min) | profundidade 4, taxa 0,26, *subsample* 0,71, colunas 0,92, `min_child_weight` 9; MSE val 25,19 (MLP: 21,38) |
-| `TimeSeriesSplit` | RMSE 6,14 µg/m³, R² 0,43 (MLP: 5,75 e 0,51) |
-| **Teste 2024** | **RMSE 7,45** (média das seeds; 7,49 ± 0,03 por seed), MAE 5,81, R² 0,55, r 0,81, viés +3,5 µg/m³ |
-| XGBoost × MLP | −0,64 µg/m³ (IC95% −1,14 a −0,15; DM p = 0,006): XGBoost pior |
-| Só PM2,5 | RMSE val 5,76 (contra 5,78); teste +0,01 (IC −0,37 a +0,36): sem ganho dos outros poluentes |
+| Melhor configuração (Optuna, 40 trials, 1,1 min) | profundidade 5, taxa 0,064, *subsample* 0,76, colunas 0,99, `min_child_weight` 31; MSE val 24,41 (MLP: 21,56) |
+| `TimeSeriesSplit` | RMSE 6,09 µg/m³, R² 0,44 (MLP: 5,81 e 0,50) |
+| **Teste 2024** | **RMSE 7,73** (média das seeds; 7,75 ± 0,06 por seed; IC95% 6,75–8,84), MAE 5,99, R² 0,52, r 0,79, viés +3,5 µg/m³ |
+| XGBoost × MLP | −0,91 µg/m³ (IC95% −1,52 a −0,30; DM p = 0,001): XGBoost pior |
+| Só PM2,5 | RMSE val 5,74 (contra 5,69); teste 7,46 (contra 7,75): diferença não clara (IC −0,74 a +0,18) |
 
-**Leitura.** O early stopping para com 8–19 árvores: depois disso a validação piora enquanto o treino melhora (deriva da
-relação reanálise→observado, seção 3.3, item 6). A previsão em degraus fica encolhida para a média do treino: o XGBoost
-não desce abaixo de 12,2 µg/m³ (MLP: 8,3) e perde nos dias limpos (viés +7,4 abaixo de 10 µg/m³). Nos picos é um pouco
-melhor (viés −11,2 contra −13,0 acima de 40), mas os dois saturam em ≈ 45 µg/m³. O problema é quase linear.
+**Leitura.** A validação do XGBoost satura em ≈ 30 árvores (48 na seed 42) e o RMSE de 2024 sobe um pouco depois; o modelo perde na maior
+parte dos meses (11 de 12) e nos dias limpos (viés +7,2 abaixo de 10 µg/m³, contra +5,9 da MLP). Os dois saturam nos picos (máx. previsto
+43,0 e 45,5 µg/m³, contra 64,9 observado). O problema é quase linear.
+
+**Ablação das entradas (notebook 06):** ver abaixo (execução completa de 2026-12-02, 40 trials por conjunto; o PM10 não é entrada de nenhum conjunto).
+
+**Resultados da ablação (execução completa em CPU, 2026-12-02, 40 trials por conjunto, 5 seeds; teste 2024 = média das previsões das seeds):**
+
+| Entradas | n | RMSE val | RMSE teste (IC95%) | MAE | R² | viés | Δ = RMSE(só PM2,5) − RMSE(conj.) (IC95%) | p Bonferroni |
+|---|---|---|---|---|---|---|---|---|
+| `pm25` | 2 | 5,04 | 6,30 (5,46–7,32) | 4,67 | 0,67 | +0,9 | — | — |
+| `pm25_co_so2` | 6 | 5,21 | 6,80 (5,76–7,91) | 5,09 | 0,63 | +1,7 | −0,50 (−0,82 a −0,20) | 0,019 |
+| `pm25_co_so2_no2` | 8 | 5,51 | 8,33 (6,25–10,45) | 5,81 | 0,44 | +0,2 | −2,04 (−3,34 a −0,58) | 0,135 |
+| `sem_pm10` (**escolhido pela validação**) | 10 | **4,49** | 6,40 (5,43–7,49) | 4,72 | 0,66 | +1,6 | −0,10 (−0,50 a +0,32) | 1,000 |
+| `spearman_top4_sem_PM10` | 4 | 5,10 | 7,06 (5,94–8,29) | 5,17 | 0,60 | +1,5 | −0,76 (−1,17 a −0,33) | 0,010 |
+
+**Leitura.** (i) Só `sem_pm10` (que inclui o O₃) bate o `pm25` na validação (−11%); no teste empata (Δ −0,10, IC contém 0). (ii) CO, SO₂ e NO₂
+não ajudam no teste; a seleção por |ρ| (`spearman_top4_sem_PM10`) é pior que o PM2,5 sozinho. (iii) **O controle não reproduziu o 05:**
+seed 42 deu 7,06 (06) contra 6,84 (05), embora as entradas sejam as mesmas e o *hash* do estudo idêntico (`1ee0cba1`): duas buscas
+independentes (a do 05 provavelmente em GPU, a do 06 em CPU) acharam arquiteturas diferentes (4×32 contra 1×32) com MSE de validação
+praticamente igual (21,56 contra 21,24). A busca move o RMSE de 2024 em ≈ 0,2 µg/m³, do tamanho das diferenças entre conjuntos de validação
+parecida: não interpretar diferenças menores que isso. (iv) Comparações pareadas com a regressão linear só com PM2,5 (7,18), feitas depois
+da ablação a partir de `ablacao_2024.csv` e `baselines_2024.csv`: `sem_pm10` (escolhido na validação) Δ 0,78 (IC 0,23 a 1,34; DM p = 0,003);
+`pm25` Δ 0,88 (0,43 a 1,33; p < 0,001; **posterior ao teste**); `sem_pm10` × MLP do 05: 0,42 (−0,11 a 0,91; p = 0,15). Ou seja, a vantagem da MLP
+sobre a linear depende das entradas e da busca; com o modelo do 05 (4 entradas) ela não é clara. (v) Ninguém resolve a fumaça: RMSE de
+agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com NO₂ chega a 13,6 e 17,6).
+
+**Artigo (SBC, ≤ 6 páginas; a ablação NÃO entra, por decisão do mestrando em 2026-12-02: só MLP × regressão linear × XGBoost).** Escrito em `modelosparapublicaodeartigos/Template_SBC/template-latex/sbc-template.tex` (Overleaf), com figuras em
+`figuras/` e `sbc-template.bib`. Figuras e tabelas vêm de `python -m src.paper_figures` e `python -m src.paper_tables`
+(`results/artigo_modelos_2024.csv`, `results/artigo_diferencas_mlp_2024.csv`).
 
 ## 9. Problemas e pendências
 
-- **PM10 como entrada:** evitado na ablação (notebook 06), por ser cópia do PM2,5. O 05 foi mantido como estava (segue o
-  base e inclui o PM10); o 06 traz o controle com a seleção do 05 e a seleção por Spearman sem PM10.
+- **PM10 fora das entradas (2026-12-02):** vale para o 05, o 06 e o 07 (decisão da seção 4). A correlação com o PM10 continua nas
+  análises. O notebook 06 perdeu o conjunto `controle_nb05` (que usava o PM10): o controle agora é o `spearman_top4_sem_PM10`, que é a
+  seleção do 05. As saídas do 06 foram regeneradas em 2026-12-02 (execução completa, 40 trials, 9.411 s em CPU).
 - **Ablação (ver seção 8):** ≈ 20 min por conjunto em CPU (6 conjuntos). O estudo Optuna fica em
   `results/optuna/mlp_sisam_ablacao.db`.
-- **Ablação, execução provisória (2 trials por conjunto, todos com a mesma arquitetura 3×32):** a validação escolhe `sem_pm10`
-  (RMSE val 4,91 contra 5,69 de `pm25`), mas no teste 2024 o `pm25` é o melhor (6,80) e nenhum conjunto o supera; o erro extra
-  vem de jul–set (fumaça). Conclusões provisórias escritas no 06; o controle frente ao 05 não foi verificado. Falta a execução
-  completa (40 trials) para levar os números à seção 8.
+- **Controle do 06 não reproduz o 05 (2026-12-02):** RMSE da seed 42 de 7,06 (06) contra 6,84 (05) para as mesmas quatro entradas;
+  as buscas Optuna independentes escolhem arquiteturas diferentes (ver seção 8). Se for preciso um número único, rodar o 05 e o 06 no mesmo
+  dispositivo e fixar a arquitetura, ou reportar a faixa 6,8–7,1.
 - **Lags (confirmar):** o padrão é lag 0 e 1 (hoje e ontem). `lags: [1]` no `config.yaml` reproduz o base estrito.
 - **Riscos mantidos do base:** `DataLoader` sem embaralhar (uma MLP não tem sequência) e early stopping sobre a mesma
   janela usada para medir o erro (otimismo leve na validação e nos folds do `TimeSeriesSplit`).
@@ -320,7 +356,7 @@ melhor (viés −11,2 contra −13,0 acima de 40), mas os dois saturam em ≈ 45
 - **Deriva da razão reanálise/observado** (seção 3.3, item 6) e **subestimativa dos picos** de fumaça: sem solução ainda.
 - **Computação científica (15% da nota):** falta um estudo de desempenho (tempo, memória, paralelização, escalonamento).
 - **FAIR:** faltam `LICENSE`, `CITATION.cff`, DOI e a decisão sobre versionar `data/processed`.
-- **Fora do git:** o notebook-base `02_MLP_SPM_com_lag.ipynb` (única cópia), o `.pptx` e o template SBC (duplicado por dentro).
+- **Fora do git:** o notebook-base `02_MLP_SPM_com_lag.ipynb` (única cópia), o `.pptx` e o template SBC (agora em `modelosparapublicaodeartigos/Template_SBC/`).
 - **Legado:** `src/` ainda tem os módulos do pipeline anterior; decidir se ficam ou saem.
 - **Nota de procedimento:** o mestrando e o assistente já conheciam os resultados de 2024 do pipeline anterior quando a MLP
   nova foi desenhada; nenhuma escolha dela (lags, top-k, janelas, busca) usou o teste, que foi avaliado uma vez.
@@ -344,3 +380,10 @@ melhor (viés −11,2 contra −13,0 acima de 40), mas os dois saturam em ≈ 45
 - 2026-11-29 (2) — Pedidos do mestrando: textos e comentários dos notebooks 05 e 06 resumidos (sem mudar código nem saídas);
   notebook 07 (XGBoost com o protocolo da MLP; teste 2024: RMSE 7,45 contra 6,80 da MLP), `src/xgb_sisam.py` (+5 testes),
   bloco `xgb_sisam` no `config.yaml`, etapa `xgb` no `run_all` e no `Makefile`; `eval_folds` extraída em `src/mlp_sisam.py`.
+- 2026-12-02 — Pedidos do mestrando: **PM10 fora das entradas** em todos os modelos (`mlp_sisam.exclude_inputs`, `check_inputs`, estudo Optuna do 05 com *hash* das entradas; correlações com o PM10 mantidas); mapa de calor de Spearman do 05 dividido em **dois (lag 0 e lag 1)**, em triângulo inferior (`05_mlp_sisam_heatmap_spearman_lag0/1.png`); célula `!pip install` (versões do `requirements.txt`, no Python do kernel) no início dos notebooks 01 a 07 (o base já tinha a sua). Resultados do 05 e do 07 sem o PM10 ainda a reexecutar e registrar na seção 8.
+- 2026-12-02 (2) — Artigo SBC (autor único, 6 páginas) escrito em `modelosparapublicaodeartigos/Template_SBC/template-latex/`
+  (pasta duplicada achatada); título: "Estimativa do MP2,5 em Congonhas a partir da reanálise do SISAM com redes neurais";
+  `src/paper_figures.py` e `src/paper_tables.py`; ablação completa (06) executada e levada ao artigo (seção 8); comparações pareadas
+  da MLP da ablação com a regressão linear.
+- 2026-12-02 (3) — Artigo: ablação retirada (seção, tabela, resumo e conclusão); comparação só entre regressão linear, MLP e XGBoost (notebooks 05 e 07); a reanálise bruta fica só como referência de erro no texto. Ablação segue nos notebook 06 e na seção 8.
+- 2026-12-02 (4) — Artigo: figura 3 com a série de 2024 do XGBoost (`paper_serie_2024_xgb.png`, gerada por `src.paper_figures`, que agora aceita o modelo).

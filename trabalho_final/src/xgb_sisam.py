@@ -23,7 +23,7 @@ from xgboost import XGBRegressor
 
 from src.config import resolve
 from src.data import split_bounds
-from src.mlp_sisam import TARGET, eval_folds, sliding_time_splits
+from src.mlp_sisam import TARGET, check_inputs, eval_folds, sliding_time_splits
 
 _STUDY_KEYS = ("n_estimators", "early_stopping", "max_depth", "learning_rate")
 _WINDOW_KEYS = ("lags", "warmup_months", "val_window_months", "step_months", "n_eval_folds")
@@ -69,6 +69,7 @@ def fit(
 
 def blocks(cfg: dict[str, Any], df: pd.DataFrame, features: list[str]) -> dict[str, pd.DataFrame]:
     """Treino, validação, teste, treino + validação (dias com alvo) e 2024 inteiro (366 dias)."""
+    check_inputs(cfg, features)  # o PM10 nunca entra (cópia do PM2,5)
     b = split_bounds(cfg)
     d = df[["Date", TARGET, *features]].dropna().reset_index(drop=True)
 

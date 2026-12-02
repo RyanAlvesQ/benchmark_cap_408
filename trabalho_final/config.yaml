@@ -87,6 +87,9 @@ mlp_sisam:
   lags: [0, 1]                  # 0 = mesmo dia (t), 1 = dia anterior (t-1); nunca dias futuros.
                                 # [1] reproduz o base estrito (prever o dia D só com D-1)
   top_k: 4                      # features mantidas pela seleção por Spearman (como no base)
+  exclude_inputs: [PM10]        # poluentes que NUNCA entram como entrada (nenhum modelo, nenhum notebook): o PM2,5 é
+                                # parte do PM10 e na reanálise o PM10 é cópia do PM2,5 (r = 1,00), então seria entrada
+                                # redundante. Continuam nas análises de correlação (notebooks 03, 04 e heatmap do 05).
   n_trials: 40                  # Optuna (o base usa 80; reduzido pelo custo em CPU, ver notebook)
   n_eval_folds: 6               # janelas deslizantes avaliadas por trial (o base usa 12)
   warmup_months: 6              # histórico mínimo de treino antes da 1ª janela de validação
@@ -106,15 +109,13 @@ mlp_sisam:
 # Notebook 06: ablação das entradas da MLP (mesmo protocolo e mesmo espaço de busca do bloco mlp_sisam,
 # com lags, nº de trials e de seeds herdados dele). Cada conjunto usa lag 0 e lag 1 de cada poluente.
 ablation_sisam:
-  exclude: [PM10]               # PM2,5 é parte do PM10 (e na reanálise o PM10 é cópia do PM2,5): redundante
   sets:
     pm25: [PM2.5]                           # referência: só o PM2,5
     pm25_co_so2: [PM2.5, CO, SO2]           # + os dois mais ligados ao PM2,5 (combustão)
     pm25_co_so2_no2: [PM2.5, CO, SO2, NO2]  # + NO2
     sem_pm10: [PM2.5, CO, SO2, NO2, O3]     # todos, menos o PM10 (O3 é o único independente)
-  spearman_topk: true           # + top-k por Spearman (como no notebook 05), mas sem os poluentes de `exclude`
-  control_notebook_05: true     # roda também a seleção do notebook 05 (top-4 por Spearman, com PM10), só para
-                                # verificar que este módulo reproduz o resultado do notebook 05
+  spearman_topk: true           # + top-k por Spearman (a mesma seleção do notebook 05, sem os `exclude_inputs`);
+                                # serve de controle: deve reproduzir o resultado do notebook 05
 
 # Notebook 07: XGBoost com o protocolo da MLP do notebook 05 (lags, top_k, janelas do Optuna, cv_splits e
 # n_seeds vêm do bloco mlp_sisam). Sem escala: árvores não dependem da escala das entradas.

@@ -85,11 +85,33 @@ def load_frame(cfg: dict[str, Any]) -> pd.DataFrame:
     return df
 
 
-def spearman_ranking(cfg: dict[str, Any], df: pd.DataFrame, exclude: list[str]) -> pd.DataFrame:
+def excluded_inputs(cfg: dict[str, Any]) -> list[str]:
+    """Poluentes que nunca entram como entrada (``mlp_sisam.exclude_inputs``; hoje, o PM10).
+
+    O PM2,5 é parte do PM10 e, na reanálise, o PM10 é cópia do PM2,5: como entrada seria redundante.
+    Continuam valendo nas análises de correlação.
+    """
+    return list(cfg["mlp_sisam"].get("exclude_inputs", []))
+
+
+def check_inputs(cfg: dict[str, Any], features: list[str]) -> None:
+    """Falha se alguma entrada for de um poluente excluído (guarda contra o PM10 voltar às entradas)."""
+    banned = excluded_inputs(cfg)
+    bad = [f for f in features if f.split("_sisam")[0] in banned]
+    if bad:
+        raise ValueError(f"entradas proibidas (exclude_inputs = {banned}): {bad}")
+
+
+def spearman_ranking(
+    cfg: dict[str, Any], df: pd.DataFrame, exclude: list[str] | None = None
+) -> pd.DataFrame:
     """Candidatas ordenadas por |ρ| de Spearman com o alvo, só em treino + validação (2011–2023).
 
-    Mesmo passo do notebook 05 (e do base); ``exclude`` lista poluentes fora da disputa.
+    Mesmo passo do notebook 05 (e do base). ``exclude`` lista poluentes fora da disputa; por padrão
+    (``None``) são os de ``mlp_sisam.exclude_inputs``, de modo que o ranking só traz entradas válidas.
     """
+    if exclude is None:
+        exclude = excluded_inputs(cfg)
     b = split_bounds(cfg)
     lags = cfg["mlp_sisam"]["lags"]
     cands = feature_names([p for p in POLLUTANTS if p not in exclude], lags)
@@ -247,6 +269,7 @@ def run_set(
     Devolve hiperparâmetros, MSE de validação do Optuna, métricas por seed (validação e teste) e as
     previsões dos 366 dias de 2024 (``[366, n_seeds]``). Nada do teste participa de escolhas.
     """
+    check_inputs(cfg, features)
     p = cfg["mlp_sisam"]
     seed = cfg["project"]["seed"]
     b = split_bounds(cfg)
