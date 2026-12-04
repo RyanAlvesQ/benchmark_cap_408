@@ -38,6 +38,16 @@ todos os caminhos são relativos a esta pasta. Para um teste rápido que não to
 | `07_xgboost_sisam_congonhas` | XGBoost com o mesmo protocolo da MLP (entradas, divisão, janelas do Optuna, `TimeSeriesSplit`, seeds), comparado à MLP com IC pareado e Diebold–Mariano |
 | `02_MLP_SPM_com_lag` | notebook-base original (RJ), mantido só como referência |
 
+**`notebooks_v2/` — previsão do dia seguinte (t+1)** com a reanálise de t e t−1 (lags 1 e 2 em relação ao dia alvo; nunca o mesmo dia):
+
+| Notebook | O que faz |
+|---|---|
+| `01_mlp_amanha` | MLP (protocolo do 05) com dois conjuntos de entradas: os 4 poluentes de maior \|ρ\| em t e t−1 (8 entradas) e as 4 *features* de maior \|ρ\| (4 entradas) |
+| `02_xgboost_amanha` | XGBoost com o mesmo protocolo e os mesmos conjuntos |
+| `03_comparacao_amanha` | MLP × XGBoost × regressão linear × persistência contra a estação, IC pareado, Diebold–Mariano, custo de prever amanhã (v1 × v2), erro por mês |
+
+Resultados em `results/v2/`. Rodar: `python -m src.run_all v2`.
+
 ## Resultados
 
 Correlações em `results/correlacao_*.csv`; previsão do MLP para os 366 dias de 2024 em
@@ -61,6 +71,7 @@ optuna-dashboard sqlite:///results/optuna/mlp_sisam.db
 notebooks/   01_eda_sisam · 02_eda_ground_truth · 03_correlacao_pearson · 04_correlacao_spearman
              05_mlp_sisam_congonhas · 06_mlp_sisam_congonhas_ablação · 07_xgboost_sisam_congonhas
              02_MLP_SPM_com_lag (referência)
+notebooks_v2/ 01_mlp_amanha · 02_xgboost_amanha · 03_comparacao_amanha (dia seguinte; saídas em results/v2/)
 src/         código compartilhado (dados, correlação, gráficos, run_all) e módulos legados do pipeline anterior
 tests/       pytest: correlações, regras do protocolo, métricas, redes e registro de resultados
 results/     correlacao_*.csv · predictions/ · optuna/ · figures/ · models/ (fora do git)

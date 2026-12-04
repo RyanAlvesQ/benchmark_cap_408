@@ -128,3 +128,12 @@ xgb_sisam:
   n_jobs: 4
   extra_sets:                   # extra: mesmo protocolo com outras entradas (lags 0 e 1 de cada poluente)
     pm25: [PM2.5]               # referência da ablação (notebook 06)
+
+# Notebooks v2 (pasta notebooks_v2): MLP e XGBoost que PREVEEM O DIA SEGUINTE (t+1) com a reanálise de t e t-1.
+# Protocolo, espaço de busca, nº de trials e de seeds são os dos blocos mlp_sisam e xgb_sisam; só mudam as defasagens
+# (em relação ao dia ALVO D: lag 1 = reanálise de D-1 = "hoje" t; lag 2 = D-2 = "ontem" t-1; o mesmo dia D e dias futuros
+# nunca entram) e a pasta de saída (paths.results + "/" + results_subdir). O PM10 segue fora (mlp_sisam.exclude_inputs).
+amanha:
+  lags: [1, 2]
+  results_subdir: v2
+

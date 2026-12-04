@@ -2,7 +2,7 @@
 
 Uso (com a venv ativada, dentro de ``trabalho_final/``)::
 
-    python -m src.run_all            # tudo: EDA, correlações, MLP, ablação e XGBoost
+    python -m src.run_all            # tudo: EDA, correlações, MLP, ablação, XGBoost e v2 (dia seguinte)
     python -m src.run_all corr mlp
     python -m src.run_all --list
 
@@ -24,12 +24,14 @@ STEPS: dict[str, list[str]] = {
     "mlp": ["05_mlp_sisam_congonhas"],
     "abl": ["06_mlp_sisam_congonhas_ablação"],
     "xgb": ["07_xgboost_sisam_congonhas"],
+    "v2": ["notebooks_v2/01_mlp_amanha", "notebooks_v2/02_xgboost_amanha", "notebooks_v2/03_comparacao_amanha"],
 }
 
 
 def run_notebook(name: str) -> None:
-    """Executa ``notebooks/<name>.ipynb`` no lugar (``nbconvert --execute --inplace``)."""
-    path = PROJECT_ROOT / "notebooks" / f"{name}.ipynb"
+    """Executa ``notebooks/<name>.ipynb`` (ou ``<pasta>/<nome>.ipynb``) no lugar (``nbconvert --execute --inplace``)."""
+    path = PROJECT_ROOT / (name if "/" in name else f"notebooks/{name}")
+    path = path.with_suffix(".ipynb")
     cmd = [
         sys.executable,
         "-m",
@@ -44,7 +46,7 @@ def run_notebook(name: str) -> None:
     ]
     start = time.time()
     subprocess.run(cmd, check=True, cwd=PROJECT_ROOT, capture_output=True, text=True)
-    print(f"  {name:<22} ok ({time.time() - start:.0f} s)", flush=True)
+    print(f"  {name:<34} ok ({time.time() - start:.0f} s)", flush=True)
 
 
 def main(argv: list[str]) -> int:

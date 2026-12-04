@@ -263,6 +263,7 @@ def run_set(
     features: list[str],
     tag: str,
     log: Callable[[str], None] = print,
+    db_name: str = "mlp_sisam_ablacao.db",
 ) -> dict[str, Any]:
     """Pipeline completa para um conjunto de entradas: Optuna → treino final em várias seeds.
 
@@ -327,7 +328,7 @@ def run_set(
     db_dir.mkdir(parents=True, exist_ok=True)
     study = optuna.create_study(
         study_name=study_name(tag, features, p),
-        storage=f"sqlite:///{(db_dir / 'mlp_sisam_ablacao.db').as_posix()}",
+        storage=f"sqlite:///{(db_dir / db_name).as_posix()}",
         direction="minimize",
         sampler=optuna.samplers.TPESampler(seed=seed),
         pruner=optuna.pruners.MedianPruner(n_startup_trials=8, n_warmup_steps=2),

@@ -250,14 +250,15 @@ trabalho_final/
 ├── pytest.ini  ruff.toml
 ├── data/raw (fora do git)  data/processed
 ├── notebooks/   # 01, 02 (EDA) · 03 Pearson · 04 Spearman · 05 MLP · 06 ablação · 07 XGBoost · 02_MLP_SPM_com_lag (base)
-├── src/         # config, fetch, run_all, data, correlation, mlp_sisam (MLP em funções), xgb_sisam, stats, plots (usados agora);
+├── notebooks_v2/  # previsão do dia seguinte (t+1) com a reanálise de t e t-1: 01 MLP · 02 XGBoost · 03 comparação (saídas em results/v2/)
+├── src/         # config, fetch, run_all, data, correlation, mlp_sisam (MLP em funções), xgb_sisam, amanha (v2: dia seguinte), stats, plots (usados agora);
 │                # features, metrics, baselines, nn, tuning, benchmark, utils (legado do pipeline anterior)
 ├── tests/       # pytest: correlações, protocolo, métricas, redes, registro de resultados
 └── results/     # correlacao_*.csv, predictions/, optuna/, figures/, models/ (fora do git)
 ```
 
 Comandos (venv ativa, dentro de `trabalho_final/`): `python -m src.fetch` baixa os dados e gera o conjunto processado;
-`python -m src.run_all` executa os notebooks 01 a 07 em ordem (ou etapas: `eda`, `corr`, `mlp`, `abl`, `xgb`; `--list`); o `make`
+`python -m src.run_all` executa os notebooks 01 a 07 em ordem (ou etapas: `eda`, `corr`, `mlp`, `abl`, `xgb`, `v2`; `--list`); o `make`
 chama o mesmo executor, mas não vem instalado no Windows. `python -m pytest` roda os testes; `ruff check .` e
 `ruff format --check .` na raiz. **A venv precisa estar ativada** (o kernel do Jupyter resolve o `python` pelo PATH).
 Teste rápido sem tocar nos resultados: `PM_N_TRIALS=3 PM_RESULTS_DIR=<pasta> python -m src.run_all mlp`.
@@ -269,8 +270,9 @@ Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/mlp_sisam.db`.
 - [x] Correlação de Pearson (`03`) e de Spearman (`04`), com incerteza
 - [x] MLP com lag adaptada do base: SISAM → estação, teste 2024 (`05`)
 - [x] XGBoost com o protocolo da MLP (`07`), executado (40 trials)
-- [x] Testes (35) passam (CPU); lint (`ruff`) não foi rodado: não está instalado na venv; os notebooks 05, 06 e 07 foram reexecutados em CPU em 2026-12-02
+- [x] Testes (41) passam (CPU); lint (`ruff`) não foi rodado: não está instalado na venv; os notebooks 05, 06 e 07 foram reexecutados em CPU em 2026-12-02
 - [x] Ablação das entradas, sem o PM10 (`06`; execução completa de 2026-12-02, resultados na seção 8)
+- [x] Notebooks v2 (`notebooks_v2/`): MLP e XGBoost para o **dia seguinte** com a reanálise de t e t−1, comparados com a estação; executados em CPU em 2026-12-04 (resultados na seção 8)
 - [ ] Revisão pelo mestrando
 - [x] Rascunho do artigo (SBC, 6 páginas, autor único, sem a ablação) em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (revisão pelo mestrando pendente)
 - [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI) e slides
@@ -340,6 +342,31 @@ da ablação a partir de `ablacao_2024.csv` e `baselines_2024.csv`: `sem_pm10` (
 sobre a linear depende das entradas e da busca; com o modelo do 05 (4 entradas) ela não é clara. (v) Ninguém resolve a fumaça: RMSE de
 agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com NO₂ chega a 13,6 e 17,6).
 
+**Notebooks v2 — previsão do dia seguinte (t+1), execução de 2026-12-04 (CPU, seed 42, 40 trials), teste 2024, 337 dias com dado da estação.**
+Pedido do mestrando: prever **amanhã** com a reanálise de **t e t−1** e comparar com a estação (a verdade), vendo se piora ou melhora em relação ao mesmo dia.
+Implementação: `config.yaml` bloco `amanha` (`lags: [1, 2]`, saída em `results/v2`) e `src/amanha.py` (`config_amanha`, `input_sets`, `mlp_cv`,
+`baselines_2024`); a data da linha é a do **dia alvo D**, `lag1` = reanálise de D−1 (t) e `lag2` = D−2 (t−1); o mesmo dia D e o futuro nunca
+entram (`config_amanha` falha com lag 0). Seleção por |ρ| só em 2011–2023, sem o PM10. Dois conjuntos: **`top4_t_tm1`** (principal: SO₂, PM2,5,
+CO e NO₂, cada um em t e t−1, 8 entradas) e `top4_feat` (as 4 *features* de maior |ρ|, regra literal do 05; ficam só as de t, 4 entradas).
+
+| Modelo (entradas) | RMSE teste (IC95%) | R² | viés | Obs. |
+|---|---|---|---|---|
+| Persistência (estação de t) | 7,17 (5,87–8,47), 320 dias | 0,60 | −0,1 | referência: usa a estação, que os modelos não recebem |
+| Regressão linear, só PM2,5 (t, t−1) | 9,05 (7,68–10,47) | 0,34 | +2,4 | |
+| Regressão linear, 8 entradas | 9,26 (7,62–11,00) | 0,31 | +2,1 | |
+| XGBoost, 8 entradas | 9,25 (8,08–10,49) | 0,31 | +3,4 | CV 7,50; MSE val 36,9 |
+| XGBoost, 4 entradas (só t) | 9,36 (8,13–10,66) | 0,29 | +3,3 | CV 7,48 |
+| **MLP, 8 entradas (principal)** | **9,59 (7,53–11,71)** | 0,26 | −0,2 | CV 7,29; MSE val 33,5; 4×32, lr 1,1e-4 |
+| MLP, 4 entradas (só t) | 9,09 (7,06–11,24) | 0,33 | +0,1 | CV 7,17; MSE val 33,7 |
+
+**Leitura.** (i) Prever amanhã **piora** todos os modelos (v1 → v2: linear 7,18 → 9,05; XGBoost 7,73 → 9,25; MLP 6,82 → 9,59); a MLP perde mais e deixa de ser a
+melhor. (ii) Os quatro modelos ficam entre 9,0 e 9,6 e **nenhuma diferença é clara** (a linear está 0,54 abaixo da MLP principal; IC pareado −1,39 a +0,35;
+DM p = 0,36). (iii) **t−1 não ajuda:** 4 e 8 entradas dão o mesmo resultado (XGBoost: 9,36 contra 9,25; MLP: 9,09 contra 9,59, Δ 0,50, DM p = 0,15); no XGBoost
+os quatro valores de t−1 somam 28% do ganho. (iv) **Nenhum modelo bate a persistência** (diferença clara, p ≤ 0,025), que usa a observação local de t.
+(v) O erro está na fumaça: RMSE de agosto/setembro de 16,2/18,5 (MLP), 11,7/15,7 (XGBoost) e 13,3/15,8 (linear); viés de −25, −16 e −20 nos 20 dias acima de 40 µg/m³.
+Para melhorar é preciso informação que a reanálise de um dia não traz (observação local recente, meteorologia prevista, focos de queimadas).
+Arquivos: `results/v2/` (`comparacao_amanha_*.csv`, `mlp_amanha_entradas.csv`, `xgb_amanha_entradas.csv`, `predictions/`, `figures/`, `optuna/`).
+
 **Artigo (SBC, ≤ 6 páginas; a ablação NÃO entra, por decisão do mestrando em 2026-12-02: só regressão linear × MLP × XGBoost).**
 Em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (`sbc-template.tex`, `sbc-template.bib`, `figuras/`), escrito em português, autor único
 (Ryan Alves), para colar no Overleaf (subir também `sbc.bst`, `sbc-template.sty`, `caption2.sty` e `figuras/`).
@@ -368,6 +395,7 @@ Em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (`sbc-template.te
 - **Artigo, a confirmar pelo mestrando:** afiliação (CAP–INPE e Programa Queimadas) e e-mail `ryan.quadros@inpe.br` (vindos do artigo do GEOINFO);
   agência de fomento nos Agradecimentos (`TODO` no `.tex`); **referências de métodos escritas de memória** (Optuna, XGBoost, PyTorch, Adam,
   scikit-learn, Künsch, Diebold–Mariano, Bartlett, Inness): conferir volumes e páginas; frase de que o autor já conhecia resultados de 2024.
+- **Git (v2):** por pedido explícito do mestrando em 2026-12-04, o trabalho dos notebooks v2 foi commitado numa branch nova (`notebooks-v2-amanha`); a regra "só `main`" da seção 2 vale para o resto.
 - **Git:** restam as branches `xgboost-e-revisao-textos` (local e remota, já dentro da `main`) e `origin/previsao-t1-mlp` (commits fora da `main`);
   não apagadas. Os arquivos de build do LaTeX (`.aux`, `.bbl`, `.blg`, `.dvi`, `.log`) do template não foram versionados. O PDF do GEOINFO está no
   repositório (conferir se o repositório é público).
@@ -415,3 +443,7 @@ Em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (`sbc-template.te
   `xgboost-e-revisao-textos` (já existente); a `main` foi avançada até ele (*fast-forward*) e enviada ao GitHub. Regra nova: sem branches novas,
   tudo na `main` (seção 2).
 - 2026-12-04 — CLAUDE.md atualizado com o estado completo (regras de git e reprodutibilidade, status, artigo, pendências) e enviado à `main`.
+- 2026-12-04 (2) — Pedido do mestrando: **notebooks v2** (`notebooks_v2/`), MLP e XGBoost que preveem o dia seguinte (t+1) com a reanálise de t e t−1, comparados com
+  a estação; `config.yaml` bloco `amanha`, `src/amanha.py` (+ 6 testes, 41 no total), `run_all v2`, `run_set(db_name=...)`; executados em CPU (MLP 35 min, XGBoost 2 min);
+  resultado na seção 8 (prever amanhã piora; nada bate a persistência). Commit numa branch nova a pedido.
+
