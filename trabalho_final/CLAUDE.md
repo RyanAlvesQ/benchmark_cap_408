@@ -57,6 +57,11 @@ principais, cada gráfico com uma pergunta, e interpretação das *causas* do er
 - Proibido KFold aleatório. Sem defasagens do ground truth como entrada e sem reanálise de dias futuros.
 - Notebooks rodam de cima a baixo (Restart & Run All); código comum em `src/`.
 - **Seguir os passos do notebook-base** ao adaptar a MLP; toda diferença fica justificada no notebook.
+- **Git (decisão do mestrando, 2026-12-04):** tudo é feito direto na **`main`**; **não criar branches novas** e não apagar as existentes sem
+  pedido. Commit e push **só quando o mestrando pedir**. Mensagens de commit em português, no estilo `feat: …`, com a linha de coautoria.
+- **PM10 nunca é entrada** (ver seção 4); a análise de correlação com o PM10 fica e a justificativa é escrita.
+- **Reprodutibilidade:** seed 42, CPU (`CUDA_VISIBLE_DEVICES=""`, 1 thread); a GPU dá resultados diferentes. Uma execução manual do mestrando
+  em GPU não reproduz os números daqui.
 
 ## 3. Dados
 
@@ -264,12 +269,12 @@ Dashboard Optuna: `optuna-dashboard sqlite:///results/optuna/mlp_sisam.db`.
 - [x] Correlação de Pearson (`03`) e de Spearman (`04`), com incerteza
 - [x] MLP com lag adaptada do base: SISAM → estação, teste 2024 (`05`)
 - [x] XGBoost com o protocolo da MLP (`07`), executado (40 trials)
-- [x] Testes (32) e lint passam; pipeline completa reexecutada com resultado idêntico (até o 05)
+- [x] Testes (35) passam (CPU); lint (`ruff`) não foi rodado: não está instalado na venv; os notebooks 05, 06 e 07 foram reexecutados em CPU em 2026-12-02
 - [x] Ablação das entradas, sem o PM10 (`06`; execução completa de 2026-12-02, resultados na seção 8)
 - [ ] Revisão pelo mestrando
-- [x] Rascunho do artigo (SBC, 6 páginas, autor único) em `modelosparapublicaodeartigos/` (revisão pelo mestrando pendente)
+- [x] Rascunho do artigo (SBC, 6 páginas, autor único, sem a ablação) em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (revisão pelo mestrando pendente)
 - [ ] Estudo de desempenho (computação científica), FAIR (`LICENSE`, `CITATION.cff`, DOI) e slides
-- [x] Commit das mudanças de 2026-11-27 (`ae9bb17`) e de 2026-11-29 (XGBoost e revisão dos textos)
+- [x] Commits: `ae9bb17` (2026-11-27), `b17dd6a` (2026-11-29, XGBoost e revisão dos textos) e `56870b9` (2026-12-02: PM10 fora, baseline linear, ablação, artigo); `main` e `origin/main` no `56870b9`
 
 ## 8. Resultados
 
@@ -335,9 +340,20 @@ da ablação a partir de `ablacao_2024.csv` e `baselines_2024.csv`: `sem_pm10` (
 sobre a linear depende das entradas e da busca; com o modelo do 05 (4 entradas) ela não é clara. (v) Ninguém resolve a fumaça: RMSE de
 agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com NO₂ chega a 13,6 e 17,6).
 
-**Artigo (SBC, ≤ 6 páginas; a ablação NÃO entra, por decisão do mestrando em 2026-12-02: só MLP × regressão linear × XGBoost).** Escrito em `modelosparapublicaodeartigos/Template_SBC/template-latex/sbc-template.tex` (Overleaf), com figuras em
-`figuras/` e `sbc-template.bib`. Figuras e tabelas vêm de `python -m src.paper_figures` e `python -m src.paper_tables`
-(`results/artigo_modelos_2024.csv`, `results/artigo_diferencas_mlp_2024.csv`).
+**Artigo (SBC, ≤ 6 páginas; a ablação NÃO entra, por decisão do mestrando em 2026-12-02: só regressão linear × MLP × XGBoost).**
+Em `modelosparapublicaodeartigos/Template_SBC/template-latex/` (`sbc-template.tex`, `sbc-template.bib`, `figuras/`), escrito em português, autor único
+(Ryan Alves), para colar no Overleaf (subir também `sbc.bst`, `sbc-template.sty`, `caption2.sty` e `figuras/`).
+- **Título:** "Estimativa do MP2,5 em Congonhas a partir da reanálise do SISAM com redes neurais".
+- **Estrutura:** abstract (inglês) e resumo (português) **sem números**, com a primeira frase "sistemas de monitoramento … como o SISAM … baseiam-se
+  em dados de reanálises do CAMS" e o erro restante "nos meses em que houve aumento de queimadas e fumaça, agosto e setembro"; Introdução;
+  Metodologia (dados, correlação, MLP e proteção contra vazamento, modelos de comparação e avaliação); Resultados (correlação; MLP em 2024 com a
+  Tabela 1 de regressão linear ×2, XGBoost e MLP, Figuras 2 e 3 com as séries de 2024 da MLP e do XGBoost); Conclusões; Agradecimentos.
+- **Números do corpo (teste 2024, 337 dias):** MLP 6,82; regressão linear só PM2,5 7,18 e com 4 entradas 7,36 (diferença não clara, p = 0,36 e 0,095);
+  XGBoost 7,73 (pior que a MLP em 0,91; p = 0,001); reanálise bruta 30,36 só como referência de erro no texto. Uma segunda busca de hiperparâmetros
+  (a do controle do 06) deu 7,06 para as mesmas entradas e está citada nas conclusões como limite.
+- **Figuras e tabelas** vêm de `python -m src.paper_figures` (`paper_heatmaps_spearman`, `paper_serie_2024`, `paper_serie_2024_xgb`) e
+  `python -m src.paper_tables` (`results/artigo_modelos_2024.csv`, `results/artigo_diferencas_mlp_2024.csv`); copiar para `figuras/`.
+- Compila com `pdflatex` + `bibtex` em 6 páginas; folga de meia página na última (o limite de 7 páginas foi liberado pelo mestrando para a Figura 3).
 
 ## 9. Problemas e pendências
 
@@ -349,6 +365,12 @@ agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com 
 - **Controle do 06 não reproduz o 05 (2026-12-02):** RMSE da seed 42 de 7,06 (06) contra 6,84 (05) para as mesmas quatro entradas;
   as buscas Optuna independentes escolhem arquiteturas diferentes (ver seção 8). Se for preciso um número único, rodar o 05 e o 06 no mesmo
   dispositivo e fixar a arquitetura, ou reportar a faixa 6,8–7,1.
+- **Artigo, a confirmar pelo mestrando:** afiliação (CAP–INPE e Programa Queimadas) e e-mail `ryan.quadros@inpe.br` (vindos do artigo do GEOINFO);
+  agência de fomento nos Agradecimentos (`TODO` no `.tex`); **referências de métodos escritas de memória** (Optuna, XGBoost, PyTorch, Adam,
+  scikit-learn, Künsch, Diebold–Mariano, Bartlett, Inness): conferir volumes e páginas; frase de que o autor já conhecia resultados de 2024.
+- **Git:** restam as branches `xgboost-e-revisao-textos` (local e remota, já dentro da `main`) e `origin/previsao-t1-mlp` (commits fora da `main`);
+  não apagadas. Os arquivos de build do LaTeX (`.aux`, `.bbl`, `.blg`, `.dvi`, `.log`) do template não foram versionados. O PDF do GEOINFO está no
+  repositório (conferir se o repositório é público).
 - **Lags (confirmar):** o padrão é lag 0 e 1 (hoje e ontem). `lags: [1]` no `config.yaml` reproduz o base estrito.
 - **Riscos mantidos do base:** `DataLoader` sem embaralhar (uma MLP não tem sequência) e early stopping sobre a mesma
   janela usada para medir o erro (otimismo leve na validação e nos folds do `TimeSeriesSplit`).
@@ -356,7 +378,7 @@ agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com 
 - **Deriva da razão reanálise/observado** (seção 3.3, item 6) e **subestimativa dos picos** de fumaça: sem solução ainda.
 - **Computação científica (15% da nota):** falta um estudo de desempenho (tempo, memória, paralelização, escalonamento).
 - **FAIR:** faltam `LICENSE`, `CITATION.cff`, DOI e a decisão sobre versionar `data/processed`.
-- **Fora do git:** o notebook-base `02_MLP_SPM_com_lag.ipynb` (única cópia), o `.pptx` e o template SBC (agora em `modelosparapublicaodeartigos/Template_SBC/`).
+- **Fora do git:** o notebook-base `02_MLP_SPM_com_lag.ipynb` (única cópia) e o `.pptx`. O template SBC e o artigo agora estão versionados.
 - **Legado:** `src/` ainda tem os módulos do pipeline anterior; decidir se ficam ou saem.
 - **Nota de procedimento:** o mestrando e o assistente já conheciam os resultados de 2024 do pipeline anterior quando a MLP
   nova foi desenhada; nenhuma escolha dela (lags, top-k, janelas, busca) usou o teste, que foi avaliado uma vez.
@@ -387,3 +409,9 @@ agosto 9,4–10,2 e de setembro 10,9–12,6 nos quatro melhores (o conjunto com 
   da MLP da ablação com a regressão linear.
 - 2026-12-02 (3) — Artigo: ablação retirada (seção, tabela, resumo e conclusão); comparação só entre regressão linear, MLP e XGBoost (notebooks 05 e 07); a reanálise bruta fica só como referência de erro no texto. Ablação segue nos notebook 06 e na seção 8.
 - 2026-12-02 (4) — Artigo: figura 3 com a série de 2024 do XGBoost (`paper_serie_2024_xgb.png`, gerada por `src.paper_figures`, que agora aceita o modelo).
+- 2026-12-02 (5) — Artigo: abstract e resumo sem números e com a nova frase de abertura; "smoke months" trocado por "meses em que houve aumento de
+  queimadas e fumaça"; título final definido (ver seção 8).
+- 2026-12-02 (6) — Commit `56870b9` ("artigo SBC, PM10 fora das entradas, baseline linear e ablação completa") feito por engano na branch
+  `xgboost-e-revisao-textos` (já existente); a `main` foi avançada até ele (*fast-forward*) e enviada ao GitHub. Regra nova: sem branches novas,
+  tudo na `main` (seção 2).
+- 2026-12-04 — CLAUDE.md atualizado com o estado completo (regras de git e reprodutibilidade, status, artigo, pendências) e enviado à `main`.
